@@ -1,14 +1,15 @@
 // The whole of Annum on a local copy of Robinhood Chain (anvil fork): the contracts deployed by the real deploy
-// script and handed to the timelock, liquidity through the vault, a lock, an earn position, a cap and two limit orders,
-// then the engine (indexer, API, keepers) run against it, a month passed, and the keepers settling everything.
+// script and handed to the timelock, the vault's targets moved onto the 180 day pools through the timelock's 48 hours,
+// liquidity through the vault, a lock, a 180 day swap, an earn position, a cap and two limit orders, then the engine
+// (indexer, API, keepers) run against it, a month passed and the keepers settling, then the rest of 180 days.
 // Nothing is sent to the real chain: every transaction goes to the local fork, and the script refuses any other node.
 //   cd engine && npx tsx scripts/rehearsal.ts        (needs anvil and forge in ~/.foundry/bin)
 import { spawn, execFileSync, type ChildProcess } from "node:child_process";
 import { copyFileSync, existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { createPublicClient, createWalletClient, http, maxUint256, parseAbi, type PublicClient } from "viem";
+import { createPublicClient, createWalletClient, encodeFunctionData, http, maxUint256, parseAbi, type PublicClient } from "viem";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
-import { robinhoodChain, USDG, MORPHO, Erc20Abi, AnnumSwapsAbi, AnnumVaultAbi, AnnumCapsAbi, AnnumOrdersAbi, RateOracleAbi, AnnumLensAbi, poolId, formatUsdg, formatRate } from "annum-sdk";
+import { robinhoodChain, USDG, MORPHO, Erc20Abi, AnnumSwapsAbi, AnnumVaultAbi, AnnumCapsAbi, AnnumOrdersAbi, AnnumTimelockAbi, RateOracleAbi, AnnumLensAbi, poolId, initialMargin, formatUsdg, formatRate } from "annum-sdk";
 import { Engine } from "../src/engine.js";
 import { loadConfig, ENGINE_DIR } from "../src/config.js";
 import { openDb } from "../src/db.js";
@@ -82,6 +83,19 @@ async function main() {
   }
   await rpc("anvil_stopImpersonatingAccount", [MORPHO.blue]);
 
+  // the admin moves part of the vault onto the USDe market's 180 day pools: queued, 48 hours, executed
+  const borrow180 = poolId(USDE, "borrow", 180n * 86_400n);
+  const supply180 = poolId(USDE, "supply", 180n * 86_400n);
+  const targets = [poolId(USDE, "borrow", 30n * 86_400n), poolId(USDE, "supply", 30n * 86_400n), borrow180, supply180, poolId(SYRUP, "borrow", 30n * 86_400n), poolId(SYRUP, "supply", 30n * 86_400n)];
+  const setTargets = encodeFunctionData({ abi: AnnumVaultAbi, functionName: "setTargets", args: [targets, targets.map(() => 1_500), 1_000] } as never);
+  const eta = (await pub.getBlock()).timestamp + 48n * 3600n + 60n;
+  await send("admin", c.timelock, AnnumTimelockAbi, "queue", [c.vault, 0n, setTargets, eta]);
+  await rpc("evm_increaseTime", [`0x${(48 * 3600 + 120).toString(16)}`]);
+  await rpc("anvil_mine", ["0x1"]);
+  await send("admin", c.timelock, AnnumTimelockAbi, "execute", [c.vault, 0n, setTargets, eta]);
+  const vaultTargets = await read<string[]>(c.vault, AnnumVaultAbi, "targets");
+  check("the vault's targets moved onto the 180 day pools through the timelock", vaultTargets.length === 6 && vaultTargets.map((t) => t.toLowerCase()).includes(borrow180));
+
   // the average needs time; then liquidity comes in through the vault
   await rpc("evm_increaseTime", ["0x1c20"]);
   await rpc("anvil_mine", ["0x1"]);
@@ -92,7 +106,8 @@ async function main() {
   const borrow30 = poolId(USDE, "borrow", 30n * 86_400n);
   const supply30 = poolId(USDE, "supply", 30n * 86_400n);
   const sharesIn = await read<bigint>(c.pools, parseAbi(["function sharesOf(bytes32,address) view returns (uint256)"]), "sharesOf", [borrow30, c.vault]);
-  check("vault liquidity placed in the pools", sharesIn > 0n);
+  const sharesIn180 = await read<bigint>(c.pools, parseAbi(["function sharesOf(bytes32,address) view returns (uint256)"]), "sharesOf", [borrow180, c.vault]);
+  check("vault liquidity placed in the pools, 180 days included", sharesIn > 0n && sharesIn180 > 0n);
 
   // alice: a swap paying the fixed rate, an earn position, a cap, and two limit orders
   const a = acct.alice!.address;
@@ -107,7 +122,11 @@ async function main() {
   const order = (limit: bigint) => ({ owner: a, kind: 0, payFixed: true, linkLoan: false, autoRoll: false, expiry: Number((Date.now() / 1000) | 0) + 40 * 86_400, pool: borrow30, notional: 50_000_000_000n, margin: 1_500_000_000n, maxFee: 20_000_000n, limitRate: limit, rollLimit: 0n, lossLimit: 0n, tip: 1_000_000n });
   await send("alice", c.orders, AnnumOrdersAbi, "place", [order(quote.lockedRate + 10n ** 16n)]); // reachable now
   await send("alice", c.orders, AnnumOrdersAbi, "place", [order(quote.lockedRate / 2n)]); // not reachable
-  check("a swap, an earn position, a cap and two orders opened", (await read<bigint>(c.swaps, AnnumSwapsAbi, "nextId")) === 3n);
+  // and a swap paying the fixed rate for 180 days
+  const q180 = await read<{ lockedRate: bigint; fee: bigint; initialMargin: bigint; term: number }>(c.lens, AnnumLensAbi, "lockQuote", [borrow180, "0x0000000000000000000000000000000000000000", 100_000_000_000n]);
+  check("180 day lock quote from the deployed lens", q180.lockedRate > 0n && Number(q180.term) === 180 * 86_400 && q180.initialMargin === initialMargin(100_000_000_000n, 180n * 86_400n), `${formatRate(q180.lockedRate)}, initial margin ${formatUsdg(q180.initialMargin)} USDG`);
+  await send("alice", c.swaps, AnnumSwapsAbi, "open", [{ pool: borrow180, payFixed: true, notional: 100_000_000_000n, margin: q180.initialMargin + 3_000_000_000n, limitRate: q180.lockedRate + 10n ** 15n, lossLimit: 0n, autoRoll: false, rollLimit: 0n, linkLoan: false, recipient: a, deadline: (await now()) + 600n }]);
+  check("a swap, a 180 day swap, an earn position, a cap and two orders opened", (await read<bigint>(c.swaps, AnnumSwapsAbi, "nextId")) === 4n);
 
   // the engine against the fork, on a copy of the history database
   const dbFile = join(ENGINE_DIR, "data", "rehearsal.sqlite");
@@ -138,20 +157,23 @@ async function main() {
   const port = (engine.server!.address() as { port: number }).port;
   const get = async (p: string) => (await fetch(`http://127.0.0.1:${port}${p}`)).json() as Promise<any>;
   const pos = await get(`/api/wallet/${a}/positions`);
-  check("indexer: the wallet's positions", pos.positions.length === 3, pos.positions.map((p: { kind: string; id: number }) => `${p.kind} ${p.id}`).join(", "));
+  check("indexer: the wallet's positions", pos.positions.length === 4, pos.positions.map((p: { kind: string; id: number }) => `${p.kind} ${p.id}`).join(", "));
   check("indexer: the wallet's orders", pos.orders.length === 2);
   const one = await get("/api/positions/1");
   check("live position figures", one.live?.equity !== undefined && one.live?.close !== null, one.live?.equity ? `equity ${formatUsdg(BigInt(one.live.equity))} USDG` : JSON.stringify(one).slice(0, 200));
   const pools = await get("/api/pools");
-  check("pools with live figures", pools.pools.length === 12 && pools.pools.some((p: { ready: boolean }) => p.ready));
+  check("pools with live figures: 7, 30, 90 and 180 days on both sides of two markets", pools.pools.length === 16 && pools.pools.some((p: { ready: boolean }) => p.ready) && pools.pools.filter((p: { term: number }) => p.term === 180 * 86_400).length === 4);
   const curve = await get(`/api/curve?market=${USDE}`);
-  check("rate curve from the deployed pools", curve.deployed && curve.terms[1].borrow?.rate !== null, curve.terms.map((t: { days: number; borrow: { rate: string } | null }) => `${t.days}d ${t.borrow?.rate ? formatRate(BigInt(t.borrow.rate)) : "-"}`).join(" "));
+  check("rate curve from the deployed pools, 180 days included", curve.deployed && curve.terms.length === 4 && curve.terms[1].borrow?.rate !== null && curve.terms[3].days === 180 && curve.terms[3].borrow?.rate !== null, curve.terms.map((t: { days: number; borrow: { rate: string } | null }) => `${t.days}d ${t.borrow?.rate ? formatRate(BigInt(t.borrow.rate)) : "-"}`).join(" "));
   const lq = await get(`/api/quote/lock?market=${USDE}&term=30&notional=100000000000`);
   check("lock quote through the API", lq.available === true, formatRate(BigInt(lq.lockedRate)));
   const cq = await get(`/api/quote/cap?market=${USDE}&term=30&notional=100000000000&strike=60000000000000000`);
   check("cap quote through the API", cq.available === true, `cost ${formatUsdg(BigInt(cq.cost))} USDG`);
   const eq = await get(`/api/quote/earn?market=${USDE}&term=30&amount=100000000000`);
   check("earn quote through the API", eq.available === true, `at end ${formatUsdg(BigInt(eq.atEnd))} USDG`);
+  const lq180 = await get(`/api/quote/lock?market=${USDE}&term=180&notional=100000000000`);
+  const eq180 = await get(`/api/quote/earn?market=${USDE}&term=180&amount=100000000000`);
+  check("180 day lock and earn quotes through the API", lq180.available === true && eq180.available === true && lq180.term === 180 * 86_400, `lock ${formatRate(BigInt(lq180.lockedRate))}, earn at end ${formatUsdg(BigInt(eq180.atEnd))} USDG`);
   const vaults = await get("/api/vaults");
   check("vault data", vaults.vaults.length === 1 && BigInt(vaults.vaults[0].totalAssets) > 1_999_000_000_000n, `fees this week ${formatUsdg(BigInt(vaults.vaults[0].fees.week))} USDG`);
 
@@ -159,7 +181,7 @@ async function main() {
   for (const k of engine.keepers.filter((x) => x.name === "orders")) await engine.runKeeper(k);
   await engine.annum.step();
   const after = await get(`/api/wallet/${a}/positions`);
-  check("the order keeper ran the reachable order", after.orders.filter((o: { status: string }) => o.status === "executed").length === 1 && after.positions.length === 4);
+  check("the order keeper ran the reachable order", after.orders.filter((o: { status: string }) => o.status === "executed").length === 1 && after.positions.length === 5);
 
   // a month later the keepers settle everything
   await rpc("evm_increaseTime", [`0x${(31 * 86_400).toString(16)}`]);
@@ -168,12 +190,21 @@ async function main() {
   await engine.annum.step();
   const end = await get(`/api/wallet/${a}/positions`);
   const ended = end.positions.filter((p: { status: string }) => p.status === "ended").length;
-  check("the settle keeper settled every swap and the cap", ended === 4, `${ended} of 4 ended`);
+  const long = end.positions.find((p: { pool: string }) => p.pool.toLowerCase() === borrow180);
+  check("the settle keeper settled every 30 day swap and the cap, and left the 180 day swap running", ended === 4 && long?.status === "open", `${ended} of 5 ended`);
   const owed = await read<bigint>(c.swaps, AnnumSwapsAbi, "owed", [a]);
   check("settlements credited the holder", owed > 0n, `${formatUsdg(owed)} USDG to claim`);
   const earnRow = end.positions.find((p: { earn: number }) => p.earn === 1);
   const fixed = BigInt(earnRow.payout);
   check("the earn position paid at least its fixed amount", fixed >= earnQ.atEnd - 5n, `${formatUsdg(fixed, 6)} vs quoted ${formatUsdg(earnQ.atEnd, 6)} for 30 days (settled a day later, a day more of the same rate)`);
+  // the rest of the 180 days: the keepers settle the long swap too
+  await rpc("evm_increaseTime", [`0x${(150 * 86_400).toString(16)}`]);
+  await rpc("anvil_mine", ["0x1"]);
+  for (const k of engine.keepers.filter((x) => x.name === "settle")) await engine.runKeeper(k);
+  await engine.annum.step();
+  const end180 = await get(`/api/wallet/${a}/positions`);
+  const long180 = end180.positions.find((p: { pool: string }) => p.pool.toLowerCase() === borrow180);
+  check("180 days on, the settle keeper settled the 180 day swap", long180?.status === "ended" && long180?.ended_how === 1, long180 ? `payout ${formatUsdg(BigInt(long180.payout ?? 0))} USDG` : "not found");
   const kr = await get("/api/keepers");
   check("keeper runs recorded", kr.keepers.some((k: { name: string; lastRunAt: number | null }) => k.name === "settle" && k.lastRunAt));
   await engine.stop();

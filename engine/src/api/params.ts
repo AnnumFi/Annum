@@ -1,4 +1,5 @@
 // Query parameters, checked: every bad value is a 400 with a sentence, never a guess.
+import { TERM_DAYS as SDK_TERM_DAYS } from "annum-sdk";
 import { HttpError } from "../engine.js";
 
 export const isAddr = (s: string | null): s is `0x${string}` => !!s && /^0x[0-9a-fA-F]{40}$/.test(s);
@@ -33,12 +34,13 @@ export function rateParam(u: URL, name: string): bigint | null {
   return BigInt(v);
 }
 
-export const TERM_DAYS = [7, 30, 90] as const;
+/** The terms Annum's pools run, in days: 7, 30, 90 and 180. */
+export const TERM_DAYS: readonly number[] = SDK_TERM_DAYS;
 
-/** A term in days: 7, 30 or 90. */
+/** A term in days: 7, 30, 90 or 180. */
 export function termParam(u: URL, name = "term"): bigint {
   const v = u.searchParams.get(name) ?? "30";
-  if (!TERM_DAYS.includes(Number(v) as 7)) throw new HttpError(400, `${name} is 7, 30 or 90 (days)`);
+  if (!/^\d{1,3}$/.test(v) || !TERM_DAYS.includes(Number(v))) throw new HttpError(400, `${name} is 7, 30, 90 or 180 (days)`);
   return BigInt(v) * 86_400n;
 }
 

@@ -136,6 +136,12 @@ describe("engine API: lock your rate", () => {
     expect(BigInt(r.body.costAtToday)).toBeGreaterThan(0n);
     expect(BigInt(r.body.initialMargin)).toBeGreaterThan(0n);
     expect((await get(`/api/quote/lock?market=${id}&term=45&notional=1`)).status).toBe(400);
+    expect((await get(`/api/quote/lock?market=${id}&term=365&notional=1`)).status).toBe(400);
+    const long = await get(`/api/quote/lock?market=${id}&term=180&notional=100000000000`);
+    expect(long.status).toBe(200);
+    expect(long.body.term).toBe(180 * 86_400);
+    // 10% a year over 180 days plus 0.2% on 100,000 USDG, as the contract computes it
+    expect(long.body.initialMargin).toBe("5131506850");
     expect((await get(`/api/quote/lock?market=${id}`)).status).toBe(400);
     expect((await get(`/api/quote/lock?market=0x${"ab".repeat(32)}&notional=5`)).status).toBe(404);
   });
@@ -168,6 +174,9 @@ describe("engine API: earn a fixed rate", () => {
     expect(BigInt(r.body.model.atEnd)).toBeGreaterThan(100_000_000_000n);
     expect(r.body.model.note).toMatch(/not a rate/);
     expect((await get(`/api/quote/earn?market=${id}`)).status).toBe(400);
+    const long = await get(`/api/quote/earn?market=${id}&term=180&amount=100000000000`);
+    expect(long.body.term).toBe(180 * 86_400);
+    expect(BigInt(long.body.model.atEnd)).toBeGreaterThan(BigInt(r.body.model.atEnd));
   });
 });
 
@@ -183,8 +192,16 @@ describe("engine API: the curve, the lookback and positions", () => {
     const f = Number(r.body.floatingCost);
     expect(Math.abs(Number(r.body.saved))).toBeLessThan(f * 0.01);
     expect(r.body.path.length).toBeGreaterThan(0);
+    // longer than the history: it covers what there is and says so plainly
     const far = await get(`/api/lookback?market=${id}&days=300`);
-    expect(far.body.available).toBe(false);
+    expect(far.body.available).toBe(true);
+    expect(far.body.partial).toBe(true);
+    expect(far.body.coveredDays).toBeGreaterThan(0);
+    expect(far.body.coveredDays).toBeLessThan(300);
+    expect(far.body.note).toMatch(new RegExp(`covers ${far.body.coveredDays} days, not 300\\.$`));
+    expect(r.body.partial).toBe(false);
+    expect(r.body.coveredDays).toBe(3);
+    expect(r.body.note).toBeUndefined();
     expect((await get(`/api/lookback?market=${id}&days=0`)).status).toBe(400);
   });
 
@@ -192,7 +209,7 @@ describe("engine API: the curve, the lookback and positions", () => {
     const { get, id } = await boot();
     const c = await get(`/api/curve?market=${id}`);
     expect(c.body.deployed).toBe(false);
-    expect(c.body.terms.map((t: { days: number }) => t.days)).toEqual([7, 30, 90]);
+    expect(c.body.terms.map((t: { days: number }) => t.days)).toEqual([7, 30, 90, 180]);
     expect(c.body.terms[0].borrow).toBeNull();
     expect(c.body.average.borrow).toBeDefined();
     expect((await get("/api/pools")).body).toEqual({ deployed: false, pools: [] });

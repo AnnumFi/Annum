@@ -18,7 +18,7 @@ import { RatePoolsAbi } from "annum-sdk";
 import { recordVaults, vaultView, vaultHistory } from "./annum/vaults.js";
 import { recordChecks, uptime, CHECK_EVERY_S } from "./uptime.js";
 import { burnsView } from "./annum/burns.js";
-import { marketParam, walletParam, amountParam, termParam, rateParam, intParam, isId } from "./api/params.js";
+import { marketParam, walletParam, amountParam, termParam, rateParam, intParam, isId, TERM_DAYS } from "./api/params.js";
 
 export interface Keeper {
   name: string;
@@ -260,8 +260,10 @@ export class Engine {
         if (!row) throw new HttpError(404, "not a market on the board");
         const days = intParam(u, "days", 30, 1, 365);
         const notional = amountParam(u, "notional") ?? 1_000_000_000_000n;
-        const pool = this.cfg.contracts.pools ? this.reader.pool(market, "borrow", 30n * 86_400n) : null;
-        return lookback(this.db, market, days, notional, this.board.board!.at, BigInt(row.borrowIndex), pool);
+        // the lock rate then is the pool's for the same term when `days` is one of Annum's terms, else the 30 day pool's
+        const poolDays = TERM_DAYS.includes(days) ? days : 30;
+        const pool = this.cfg.contracts.pools ? this.reader.pool(market, "borrow", BigInt(poolDays) * 86_400n) : null;
+        return lookback(this.db, market, days, notional, this.board.board!.at, BigInt(row.borrowIndex), pool, poolDays);
       }],
       [/^\/api\/positions\/(\d{1,12})$/, (_r, _u, m) => swapView(this.db, this.client, this.cfg.contracts, Number(m[1]))],
       [/^\/api\/caps\/(\d{1,12})$/, (_r, _u, m) => capView(this.db, this.client, this.cfg.contracts, Number(m[1]))],

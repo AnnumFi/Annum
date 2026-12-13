@@ -103,10 +103,10 @@ The wallet's Morpho loans on every market on the board (read from the chain, kep
 
 `debt` is what the wallet owes now (interest accrued to the block, rounded up as Morpho charges).
 
-### `GET /api/quote/lock?market=&term=7|30|90&wallet=|notional=`
+### `GET /api/quote/lock?market=&term=7|30|90|180&wallet=|notional=`
 
 What locking a loan costs. Give `wallet` to size the lock to that wallet's loan on `market`, or `notional` (raw USDG
-units). `term` is in days (30 when absent).
+units). `term` is in days: 7, 30, 90 or 180 (30 when absent); any other term is a 400.
 
 ```json
 { "market": "0x...", "term": 2592000, "wallet": "0x...", "debt": "3412345678901", "notional": "3412345678901",
@@ -124,7 +124,7 @@ units). `term` is in days (30 when absent).
 
 ## Earn a fixed rate
 
-### `GET /api/quote/earn?market=&term=7|30|90&amount=`
+### `GET /api/quote/earn?market=&term=7|30|90|180&amount=`
 
 One USDG deposit into Morpho with its rate locked in the same transaction.
 
@@ -144,7 +144,7 @@ One USDG deposit into Morpho with its rate locked in the same transaction.
 
 ## Rate caps
 
-### `GET /api/quote/cap?market=&term=7|30|90&notional=&strike=`
+### `GET /api/quote/cap?market=&term=7|30|90|180&notional=&strike=`
 
 A cap on Morpho's borrow rate: pay once, and for the term the cap pays back what Morpho charges above `strike` (WAD a
 year), up to 25 points above it (`band`).
@@ -168,7 +168,7 @@ year), up to 25 points above it (`band`).
 
 ### `GET /api/curve?market=`
 
-The market's expected rate for 7, 30 and 90 days on both sides (each term is its own pool; its mid is the
+The market's expected rate for 7, 30, 90 and 180 days on both sides (each term is its own pool; its mid is the
 time-averaged rate moved by what fixed-rate traders are doing), from the latest reading.
 
 ```json
@@ -199,16 +199,22 @@ What locking `notional` (default 1,000,000 USDG) on `market` `days` ago would ha
 floating rate since, from the real history.
 
 ```json
-{ "market": "0x8b16...", "days": 30, "available": true, "from": 1794570000, "notional": "1000000000000",
+{ "market": "0x8b16...", "days": 30, "available": true, "partial": false, "coveredDays": 30, "from": 1794570000,
+  "notional": "1000000000000",
   "lockRate": "193119134078836720", "lockRateSource": "time-averaged rate", "realizedApr": "234462426805769050",
   "floatingCost": "19321663770", "lockedCost": "15914630873", "saved": "3407032897",
   "path": [{ "ts": 1794600000, "floating": "...", "locked": "..." }] }
 ```
 
-- `lockRateSource`: Annum's 30 day pool rate at that moment when the curve history has it, otherwise the time-averaged
-  rate at that moment (before Annum existed there was no pool to lock in).
+- `lockRateSource`: Annum's pool rate for the same term at that moment when the curve history has it (`days` of 7,
+  30, 90 or 180; the 30 day pool for any other number), otherwise the time-averaged rate at that moment (before Annum
+  existed there was no pool to lock in).
+- `partial`, `coveredDays`, `note`: when the market's history is shorter than `days` (a 180 day lookback on a market
+  younger than that), the lookback covers the history there is, from the first moment it has an average, and says so:
+  `partial: true`, the days it does cover, and a sentence such as "This market's history starts on 2026-07-23, so this
+  covers 143 days, not 180."
 - `path`: one point a day, the floating cost so far against the locked cost so far, for a chart.
-- `available: false` when the history does not reach back that far.
+- `available: false` when the market's history covers less than a day.
 
 ## Positions
 

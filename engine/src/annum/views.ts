@@ -3,6 +3,7 @@
 import type { PublicClient } from "viem";
 import { AnnumSwapsAbi, AnnumCapsAbi, AnnumLensAbi, RatePoolsAbi, realizedRate, timeAveragedRate, interestFor, DEFAULT_WINDOW } from "annum-sdk";
 import type { DB } from "../db.js";
+import { TERM_DAYS } from "../api/params.js";
 import type { Contracts } from "../config.js";
 import { indexAt } from "../morpho/history.js";
 
@@ -42,7 +43,7 @@ export async function recordCurve(db: DB, pub: Pub, c: Contracts, ts: number) {
 export function curveOf(db: DB, c: Contracts, market: string, avg: { borrow: string; supply: string } | null) {
   const ps = poolsOf(db, c.pools).filter((p) => p.market === market.toLowerCase());
   const latest = (pool: string) => db.prepare("SELECT ts, mid, ready FROM curve_points WHERE pool = ? ORDER BY ts DESC LIMIT 1").get(pool) as { ts: number; mid: string; ready: number } | undefined;
-  const terms = [7, 30, 90].map((d) => {
+  const terms = TERM_DAYS.map((d) => {
     const at = (side: number) => {
       const p = ps.find((x) => x.side === side && x.term === d * 86_400);
       const l = p ? latest(p.id) : undefined;
@@ -66,15 +67,27 @@ export function curveHistory(db: DB, pool: string, from: number, to: number) {
 }
 
 /** What locking `notional` on `market` `days` ago would have saved against paying Morpho's floating rate since, from
- *  the real history. The rate a lock would have had then is Annum's 30 day pool rate from that moment when the curve
- *  history has it, otherwise the time-averaged rate of that moment (and says which). */
-export function lookback(db: DB, market: string, days: number, notional: bigint, now: number, indexNow: bigint, pool: string | null) {
-  const t0 = now - days * 86_400;
-  const then = indexAt(db, market, t0);
-  if (!then) return { market, days, available: false, reason: "the history does not reach that far back" };
+ *  the real history. The rate a lock would have had then is Annum's pool rate for that term (`poolDays`) from that
+ *  moment when the curve history has it, otherwise the time-averaged rate of that moment (and says which). When the
+ *  market's history is shorter than `days`, it covers the history there is, from the first moment it has an average,
+ *  and says so plainly (`partial`, `coveredDays`, `note`). */
+export function lookback(db: DB, market: string, days: number, notional: bigint, now: number, indexNow: bigint, pool: string | null, poolDays = 30) {
+  let t0 = now - days * 86_400;
+  let then = indexAt(db, market, t0);
+  let partial = false;
+  if (!then) {
+    const first = db.prepare("SELECT MIN(ts) AS ts FROM accruals WHERE market = ?").get(market) as { ts: number | null } | undefined;
+    const start = first?.ts == null ? null : first.ts + Number(DEFAULT_WINDOW);
+    if (start === null || now - start < 86_400) return { market, days, available: false, reason: "the history of this market covers less than a day" };
+    t0 = start;
+    then = indexAt(db, market, t0)!;
+    partial = true;
+  }
   const obs = (db.prepare("SELECT ts, borrow_index FROM accruals WHERE market = ? AND ts < ? AND ts >= ? ORDER BY ts").all(market, then.ts, then.ts - 2 * Number(DEFAULT_WINDOW)) as { ts: number; borrow_index: string }[]).map((r) => ({ t: BigInt(r.ts), index: BigInt(r.borrow_index) }));
   const avgThen = timeAveragedRate(obs, BigInt(then.ts), then.borrowIndex);
   const curve = pool ? (db.prepare("SELECT mid FROM curve_points WHERE pool = ? AND ts <= ? AND ts >= ? ORDER BY ts DESC LIMIT 1").get(pool, t0, t0 - 3600) as { mid: string } | undefined) : undefined;
+  const coveredDays = partial ? Math.floor((now - then.ts) / 86_400) : days;
+  const since = new Date(then.ts * 1000).toISOString().slice(0, 10);
   const lockRate = curve ? BigInt(curve.mid) : avgThen.apr;
   const span = BigInt(now - then.ts);
   const floating = indexNow > then.borrowIndex ? (notional * (indexNow - then.borrowIndex)) / then.borrowIndex : 0n;
@@ -92,10 +105,13 @@ export function lookback(db: DB, market: string, days: number, notional: bigint,
     market,
     days,
     available: true,
+    partial,
+    coveredDays,
+    ...(partial ? { note: `This market's history starts on ${since}, so this covers ${coveredDays} days, not ${days}.` } : {}),
     from: then.ts,
     notional,
     lockRate,
-    lockRateSource: curve ? "annum 30 day pool" : "time-averaged rate",
+    lockRateSource: curve ? `annum ${poolDays} day pool` : "time-averaged rate",
     realizedApr: realizedRate(then.borrowIndex, indexNow, span),
     floatingCost: floating,
     lockedCost: locked,
