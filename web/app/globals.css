@@ -962,3 +962,7 @@ input,select,textarea{font:inherit;color:inherit}
 
 /* Light edition: the top of the day photo fades into the page under the menu, as the night photo does, so the header stays part of the page and the menu reads over the glass */
 [data-theme="light"] .hero .photo::before{opacity:.94;height:190px}
+
+/* Switching edition: everything changes at once under one crossfade of the screen, so nothing eases on its own */
+.theme-snap *,.theme-snap *::before,.theme-snap *::after{transition:none!important}
+html.theme-vt::view-transition-old(root),html.theme-vt::view-transition-new(root){animation-duration:.55s;animation-timing-function:cubic-bezier(.4,0,.2,1)}

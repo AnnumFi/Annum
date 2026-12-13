@@ -49,13 +49,27 @@ export function Header() {
     return () => window.removeEventListener("keydown", onKey);
   }, [open]);
 
+  // The edition changes in one smooth crossfade of the whole screen, instead of every colour, photo and haze on the
+  // page easing on its own (that was what made the switch stutter on a long page).
   const toggleTheme = () => {
     const root = document.documentElement;
     const t = root.getAttribute("data-theme") === "dark" ? "light" : "dark";
-    root.setAttribute("data-theme", t);
-    try {
-      localStorage.setItem("annum-theme", t);
-    } catch {}
+    const apply = () => {
+      root.setAttribute("data-theme", t);
+      try {
+        localStorage.setItem("annum-theme", t);
+      } catch {}
+    };
+    root.classList.add("theme-snap");
+    const done = () => root.classList.remove("theme-snap", "theme-vt");
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (still || typeof document.startViewTransition !== "function") {
+      apply();
+      requestAnimationFrame(() => requestAnimationFrame(done));
+      return;
+    }
+    root.classList.add("theme-vt");
+    document.startViewTransition(apply).finished.finally(done);
   };
 
   return (
