@@ -832,8 +832,8 @@ input,select,textarea{font:inherit;color:inherit}
 .nf{min-height:72vh;display:flex;flex-direction:column;justify-content:center}
 
 /* Page fades between routes */
-::view-transition-old(.page-fade){animation:vt-out .12s ease-out both}
-::view-transition-new(.page-fade){animation:vt-in .22s ease-out both}
+::view-transition-old(.page-fade){animation:vt-out .22s cubic-bezier(.4,0,1,1) both}
+::view-transition-new(.page-fade){animation:vt-in .38s cubic-bezier(0,0,.2,1) .08s both}
 @keyframes vt-out{to{opacity:0}}
 @keyframes vt-in{from{opacity:0}}
 

@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { ViewTransition } from "react";
 import { Hanken_Grotesk, Azeret_Mono } from "next/font/google";
 import { Header } from "@/components/Header";
 import { Footer } from "@/components/Footer";
@@ -45,7 +46,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <Live initial={board} deployed={contracts.deployed}>
           <WalletProvider>
             <Header />
-            {children}
+            <ViewTransition default="page-fade">{children}</ViewTransition>
             <Footer />
           </WalletProvider>
         </Live>
