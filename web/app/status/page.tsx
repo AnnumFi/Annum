@@ -16,6 +16,8 @@ const KEEPER: Record<string, string> = {
   burn: "Sweeps the tax splitter and calls the burn",
 };
 
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
 export default async function Status() {
   const [health, uptime, keepers] = await Promise.all([getHealth(), getUptime(), getKeepers()]);
   const now = clock();
@@ -50,7 +52,7 @@ export default async function Status() {
               <>
                 {uptime.rows.map((r) => (
                   <div className="up" key={r.kind + r.name}>
-                    <div className="up-h"><b>{r.name}</b><span className="mono">{r.uptime === null ? "No checks yet" : `${(Math.floor(r.uptime * 1000) / 10).toFixed(1)}% of ${num(r.checks)} checks passed`}</span></div>
+                    <div className="up-h"><b>{cap(r.name)}</b><span className="mono">{r.uptime === null ? "No checks yet" : `${(Math.floor(r.uptime * 1000) / 10).toFixed(1)}% of ${num(r.checks)} checks passed`}</span></div>
                     <div className="bars" role="img" aria-label={`${r.name}: uptime over the last 24 hours`}>
                       {r.slots.map((s, i) => <i key={i} className={s === null ? undefined : s >= 0.999 ? "ok" : s > 0 ? "part" : "down"}></i>)}
                     </div>
@@ -75,7 +77,7 @@ export default async function Status() {
                   <tbody>
                     {list.map((k) => (
                       <tr key={k.name}>
-                        <td className="nm" style={{ textTransform: "capitalize" }}>{k.name}<small style={{ textTransform: "none" }}>{KEEPER[k.name] ?? "Keeper"}</small></td>
+                        <td className="nm">{cap(k.name)}<small>{KEEPER[k.name] ?? "Keeper"}</small></td>
                         <td><span className={k.on ? "pill on" : "pill"}>{k.on ? <span className="live-dot"></span> : null}{k.on ? "Running" : "Off"}</span></td>
                         <td className="hide-s">{k.everySeconds >= 60 ? `${Math.round(k.everySeconds / 60)} min` : `${k.everySeconds} s`}</td>
                         <td>{k.lastRunAt ? ago(k.lastRunAt, now) : "Not yet"}</td>

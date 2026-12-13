@@ -23,6 +23,7 @@ liquidity sits in a band around Morpho's 6 hour average rate and moves with it.
 | `engine/` | Node and SQLite: Morpho market discovery, the full rate history from Morpho's first block, the live rate board, quotes, positions, vault data, the burn log, uptime, keepers; a read-only JSON API |
 | `packages/sdk` | `annum-sdk`: typed client, exact arithmetic, ABIs, unsigned transactions |
 | `packages/mcp` | `annum-mcp`: an MCP server for AI agents |
+| `web/` | The site: Next.js, every page on the engine's routes, practice mode, terms, privacy and risk |
 | `docs/` | API, SDK, MCP, contracts, addresses, decisions, security review, token |
 
 ## Running it
@@ -33,6 +34,8 @@ cd contracts && forge test          # RPC_URL="" skips the fork tests
 cd engine && npx vitest run && npm start
 cd packages/sdk && npx vitest run
 cd packages/mcp && npx vitest run
+cd web && npm run lint && npm run typecheck && npm test   # builds the site and checks every page against a stub engine
+cd web && ENGINE_URL=http://127.0.0.1:8788 npm run dev    # the site on a local engine
 ```
 
 The engine needs no settings to serve Morpho's real rates (see `engine/.env.example`); `npx tsx scripts/backfill.ts`
