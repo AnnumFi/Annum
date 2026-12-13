@@ -1,6 +1,6 @@
 {
   "name": "annum-mcp",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "MCP server for Annum on Robinhood Chain: Morpho USDG rates, the rate curve, quotes to lock a rate or earn a fixed rate, rate caps and positions, with unsigned transactions.",
   "license": "MIT",
   "type": "module",
@@ -21,7 +21,7 @@
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.2",
-    "annum-sdk": "^0.1.0",
+    "annum-sdk": "^0.2.0",
     "viem": "2.58.10",
     "zod": "4.6.7"
   },

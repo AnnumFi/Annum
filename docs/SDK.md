@@ -55,7 +55,8 @@ Engine errors throw `EngineError` with the HTTP `status` and the engine's messag
 | `health()`, `uptime(hours)`, `keepers()` | `GET /api/health`, `/api/uptime`, `/api/keepers` |
 | `contracts()` | `GET /api/contracts` (cached) |
 
-`term` is 7, 30 or 90 (days) or the same in seconds.
+`term` is 7, 30, 90 or 180 (days) or the same in seconds; any other term throws a `RangeError` before anything is
+asked of the engine.
 
 ## Direct chain reads (no engine)
 
@@ -93,8 +94,8 @@ side, term))`).
 - Morpho: `marketId`, `accrue`, `borrowIndex`, `supplyIndex`, `utilization`, `supplyRate`, `perYear`, `debtOf`,
   `depositOf`, `realizedRate`, `wTaylorCompounded`, `toSharesDown/Up`, `toAssetsDown/Up`.
 - The average Annum prices against: `timeAveragedRate(observations, now, indexNow, window?)`, `DEFAULT_WINDOW`.
-- Terms and margin: `TERMS`, `SIDE`, `poolId`, `initialMargin`, `maintenanceMargin`, `feeFor`, `interestFor`,
-  `earnAtEnd`, `DEFAULT_RULES`.
+- Terms and margin: `TERM_DAYS` (7, 30, 90, 180), `TERMS` (the same in seconds), `termDays` (checks a term), `SIDE`,
+  `poolId`, `initialMargin`, `maintenanceMargin`, `feeFor`, `interestFor`, `earnAtEnd`, `DEFAULT_RULES`.
 - Caps: `capRate`, `capPrice`, `capPayout`, `CAP_BAND`, `DEFAULT_CAP_VOL`, and the pieces `cdf`, `pdf`, `expNeg`,
   `averageSpread`, `callOnAverage`.
 - Text: `formatUsdg`, `parseUsdg`, `formatRate`, `parseRate`, `formatFixed`, `parseFixed`.

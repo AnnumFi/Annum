@@ -10,14 +10,15 @@ sends anything: every `prepare_*` tool returns transactions for the user's own w
 
 `ANNUM_ENGINE_URL` is the engine's API root; `ANNUM_RPC_URL` optionally picks a Robinhood Chain node. Amounts go in as
 decimal text: USDG (`"250000"`, `"1000.50"`) and percent a year (`"4.5"`). Answers give raw units and readable text
-(`lockedRateText: "4.25%"`, `feeText: "41.09 USDG"`).
+(`lockedRateText: "4.25%"`, `feeText: "41.09 USDG"`). Quotes and `prepare_*` tools take `term`: 7, 30, 90 or 180 days (30
+when absent).
 
 | Tool | What it answers or prepares |
 | --- | --- |
 | `rate_board` | every live Morpho USDG market: rate now, 6 hour average, utilization, size, realized day / week / month |
 | `market_history` | a market's history from its first block, by day or hour |
-| `rate_curve` | the expected rate for 7, 30 and 90 days, borrow and supply side |
-| `lookback` | what locking N days ago would have saved, from real history |
+| `rate_curve` | the expected rate for 7, 30, 90 and 180 days, borrow and supply side |
+| `lookback` | what locking N days ago would have saved, from real history (says so when the history is shorter) |
 | `wallet_loans` | a wallet's Morpho loans: debt now, collateral, rate now |
 | `quote_lock` | locking a loan: today's rate, the average, the locked rate, the fee, the term's cost both ways |
 | `quote_earn` | earning a fixed rate: deposit, fixed rate, exact amount at the end |

@@ -68,5 +68,17 @@ describe("the client", () => {
 
   it("builds pool ids from days or seconds alike", () => {
     expect(a.poolId(("0x" + "11".repeat(32)) as `0x${string}`, "borrow", 30)).toBe(a.poolId(("0x" + "11".repeat(32)) as `0x${string}`, "borrow", 30n * 86_400n));
+    expect(a.poolId(("0x" + "11".repeat(32)) as `0x${string}`, "supply", 180)).toBe(a.poolId(("0x" + "11".repeat(32)) as `0x${string}`, "supply", 180n * 86_400n));
+  });
+
+  it("asks for 180 days and refuses a term Annum does not run", async () => {
+    await a.quoteEarn({ market: "0xabc", term: 180, amount: 1n }).catch(() => {});
+    expect(asked).toContain("/api/quote/earn?market=0xabc&term=180&amount=1");
+    await a.quoteCap({ market: "0xabc", term: 180n * 86_400n, notional: 1n, strike: 2n }).catch(() => {});
+    expect(asked).toContain("/api/quote/cap?market=0xabc&term=180&notional=1&strike=2");
+    const before = asked.length;
+    expect(() => a.quoteLock({ market: "0xabc", term: 365, notional: 1n })).toThrow(/7, 30, 90 or 180/);
+    expect(() => a.poolId(("0x" + "11".repeat(32)) as `0x${string}`, "borrow", 45)).toThrow(RangeError);
+    expect(asked.length).toBe(before);
   });
 });

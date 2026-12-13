@@ -4,8 +4,21 @@ import { encodeAbiParameters, keccak256 } from "viem";
 import { WAD, YEAR, mulDivUp, mulDivDown } from "./morpho.js";
 
 export const DAY = 86_400n;
-/** The terms Annum's pools run: 7, 30 and 90 days. */
-export const TERMS = [7n * DAY, 30n * DAY, 90n * DAY] as const;
+/** The terms Annum's pools run, in days: 7, 30, 90 and 180 (no pool can run longer than 180). */
+export const TERM_DAYS = [7, 30, 90, 180] as const;
+export type TermDays = (typeof TERM_DAYS)[number];
+/** The same terms in seconds. */
+export const TERMS = [7n * DAY, 30n * DAY, 90n * DAY, 180n * DAY] as const;
+
+export const isTermDays = (d: number): d is TermDays => (TERM_DAYS as readonly number[]).includes(d);
+
+/** A term given in days (7) or seconds (604800), checked: one of 7, 30, 90 or 180 days, else a RangeError. */
+export function termDays(term: bigint | number): TermDays {
+  const n = Number(term);
+  const d = n >= 86_400 ? n / 86_400 : n;
+  if (!isTermDays(d)) throw new RangeError(`term is 7, 30, 90 or 180 days (got ${String(term)})`);
+  return d;
+}
 export const SIDE = { borrow: 0, supply: 1 } as const;
 export type Side = keyof typeof SIDE;
 

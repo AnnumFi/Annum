@@ -13,7 +13,7 @@ export interface ServerOptions {
   rpcUrl?: string;
 }
 
-const VERSION = "0.1.0";
+const VERSION = "0.2.0";
 const big = (_k: string, x: unknown) => (typeof x === "bigint" ? x.toString() : x);
 const text = (v: unknown) => ({ content: [{ type: "text" as const, text: JSON.stringify(v, big, 2) }] });
 const fail = (m: string) => ({ content: [{ type: "text" as const, text: m }], isError: true });
@@ -21,7 +21,7 @@ const id32 = z.string().regex(/^0x[0-9a-fA-F]{64}$/).describe("a Morpho market i
 const addr = z.string().regex(/^0x[0-9a-fA-F]{40}$/).describe("a wallet address");
 const usdg = (what: string) => z.string().regex(/^\d+(\.\d{1,6})?$/).describe(`${what}, in USDG (for example "250000" or "1000.50")`);
 const pct = (what: string) => z.string().regex(/^\d+(\.\d+)?%?$/).describe(`${what}, percent a year (for example "4.5")`);
-const term = z.union([z.literal(7), z.literal(30), z.literal(90)]).optional().describe("term in days: 7, 30 or 90 (30 when absent)");
+const term = z.union([z.literal(7), z.literal(30), z.literal(90), z.literal(180)]).optional().describe("term in days: 7, 30, 90 or 180 (30 when absent)");
 
 const txJson = (txs: Tx[]) => txs.map((t) => ({ chainId: t.chainId, to: t.to, data: t.data, value: t.value.toString(), description: t.description }));
 
@@ -62,9 +62,9 @@ export function createServer(o: ServerOptions = {}): McpServer {
     }),
   );
 
-  server.registerTool("rate_curve", { title: "Rate curve", description: "The expected rate for 7, 30 and 90 days on a market, borrow and supply side, from Annum's pools (each pool's price is the time-averaged rate moved by what fixed-rate traders are doing).", inputSchema: { market: id32 } }, ({ market }) => run(() => annum.curve(market)));
+  server.registerTool("rate_curve", { title: "Rate curve", description: "The expected rate for 7, 30, 90 and 180 days on a market, borrow and supply side, from Annum's pools (each pool's price is the time-averaged rate moved by what fixed-rate traders are doing).", inputSchema: { market: id32 } }, ({ market }) => run(() => annum.curve(market)));
 
-  server.registerTool("lookback", { title: "What locking would have saved", description: "What locking a notional on a market N days ago would have saved against paying Morpho's floating rate since, from the real history.", inputSchema: { market: id32, days: z.number().int().min(1).max(365), notional: usdg("notional").optional() } }, ({ market, days, notional }) =>
+  server.registerTool("lookback", { title: "What locking would have saved", description: "What locking a notional on a market N days ago would have saved against paying Morpho's floating rate since, from the real history. When the market's history is shorter than N days, it covers what there is and says so (partial, coveredDays, note).", inputSchema: { market: id32, days: z.number().int().min(1).max(365), notional: usdg("notional").optional() } }, ({ market, days, notional }) =>
     run(async () => readable((await annum.lookback(market, { days, notional: notional ? parseUsdg(notional) : undefined })) as Record<string, unknown>)),
   );
 

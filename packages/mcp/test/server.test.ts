@@ -73,6 +73,18 @@ describe("annum MCP server", () => {
     expect((r.content as { text: string }[])[0]!.text).toMatch(/not deployed/);
   });
 
+  it("quotes and prepares for 180 days, and refuses a term Annum does not run", async () => {
+    const c = await connect();
+    await c.callTool({ name: "quote_lock", arguments: { market: M, notional: "250000", term: 180 } });
+    expect(asked).toContain(`/api/quote/lock?market=${M}&term=180&notional=250000000000`);
+    const r = json(await c.callTool({ name: "prepare_lock", arguments: { market: M, wallet: WALLET, notional: "250000", margin: "15000", term: 180 } }));
+    const d = decodeFunctionData({ abi: AnnumSwapsAbi, data: r.transactions[1].data });
+    const p = (d.args as unknown as [{ pool: string }])[0];
+    expect(p.pool).toBe(new Annum({ engineUrl: "http://x/api" }).poolId(M as `0x${string}`, "borrow", 180));
+    const bad = await c.callTool({ name: "quote_lock", arguments: { market: M, notional: "250000", term: 365 } });
+    expect(bad.isError).toBe(true);
+  });
+
   it("refuses malformed amounts", async () => {
     const c = await connect();
     const r = await c.callTool({ name: "quote_lock", arguments: { market: M, notional: "1e6" } });

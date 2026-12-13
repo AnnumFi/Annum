@@ -29,7 +29,7 @@ for (let i = 0; i < 48; i++) {
   const forward = rnd(3n * 10n ** 17n);
   const strike = rnd(4n * 10n ** 17n);
   const vol = rnd(10n ** 18n) + 10n ** 16n;
-  const term = [604800n, 2592000n, 7776000n][i % 3];
+  const term = [604800n, 2592000n, 7776000n, 15552000n][i % 4];
   caps.push({ forward: forward.toString(), strike: strike.toString(), vol: vol.toString(), term: term.toString(), rate: capRate(forward, strike, vol, term).toString() });
 }
 const misc = [0n, 1n, 5n * 10n ** 17n, 10n ** 18n, 3n * 10n ** 18n, 7n * 10n ** 18n].map((x) => ({ x: x.toString(), cdf: cdf(x).toString(), cdfNeg: cdf(-x).toString(), exp: expNeg(x).toString() }));

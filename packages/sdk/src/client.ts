@@ -8,7 +8,7 @@ import { Erc20Abi } from "./abis.js";
 import { AnnumSwapsAbi, AnnumCapsAbi, AnnumOrdersAbi, AnnumVaultAbi } from "./annum-abis.js";
 import { readRate } from "./rates.js";
 import { readLoans } from "./loans.js";
-import { poolId, type Side } from "./terms.js";
+import { poolId, termDays, type Side } from "./terms.js";
 import type { MarketParams } from "./morpho.js";
 
 export interface AnnumAddresses {
@@ -55,7 +55,7 @@ const qs = (q: Q) => {
   const p = Object.entries(q).filter(([, v]) => v !== undefined && v !== null && v !== "");
   return p.length ? "?" + p.map(([k, v]) => `${k}=${encodeURIComponent(String(v))}`).join("&") : "";
 };
-const days = (term: bigint | number) => Number(term) >= 86_400 ? Number(term) / 86_400 : Number(term);
+const days = termDays;
 
 export class Annum {
   readonly engineUrl: string;
@@ -128,7 +128,7 @@ export class Annum {
   }
 
   poolId(market: `0x${string}`, side: Side, term: bigint | number) {
-    return poolId(market, side, BigInt(term) >= 86_400n ? BigInt(term) : BigInt(term) * 86_400n);
+    return poolId(market, side, BigInt(termDays(term)) * 86_400n);
   }
 
   // ---------- unsigned transactions ----------

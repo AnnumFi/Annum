@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { encodeAbiParameters, keccak256 } from "viem";
-import { poolId, initialMargin, maintenanceMargin, feeFor, interestFor, DAY, TERMS } from "../src/terms.js";
+import { poolId, initialMargin, maintenanceMargin, feeFor, interestFor, termDays, DAY, TERMS, TERM_DAYS } from "../src/terms.js";
 import { readLoans } from "../src/loans.js";
 import { WAD, YEAR } from "../src/morpho.js";
 
@@ -10,7 +10,24 @@ describe("terms and margin", () => {
   it("computes pool ids like RatePools", () => {
     expect(poolId(M, "borrow", 30n * DAY)).toBe(keccak256(encodeAbiParameters([{ type: "bytes32" }, { type: "uint8" }, { type: "uint32" }], [M, 0, 2592000])));
     expect(poolId(M, 1, 7n * DAY)).not.toBe(poolId(M, 0, 7n * DAY));
-    expect(TERMS.map(Number)).toEqual([604800, 2592000, 7776000]);
+    expect(TERMS.map(Number)).toEqual([604800, 2592000, 7776000, 15552000]);
+    expect([...TERM_DAYS]).toEqual([7, 30, 90, 180]);
+    expect(poolId(M, "borrow", 180n * DAY)).toBe(keccak256(encodeAbiParameters([{ type: "bytes32" }, { type: "uint8" }, { type: "uint32" }], [M, 0, 15552000])));
+  });
+
+  it("checks a term: 7, 30, 90 or 180 days, in days or seconds", () => {
+    expect(termDays(180)).toBe(180);
+    expect(termDays(15_552_000n)).toBe(180);
+    expect(termDays(7n * DAY)).toBe(7);
+    for (const bad of [0, 1, 45, 365, 31_536_000, 181]) expect(() => termDays(bad)).toThrow(RangeError);
+  });
+
+  it("matches the contract's margin and fee at 180 days", () => {
+    // checked against AnnumSwaps.initialMargin(100,000 USDG, 180 days) and maintenance in Term180.t.sol
+    expect(initialMargin(100_000_000_000n, 180n * DAY)).toBe(5_131_506_850n);
+    expect(maintenanceMargin(100_000_000_000n, 180n * DAY)).toBe(3_058_904_110n);
+    expect(maintenanceMargin(100_000_000_000n, 90n * DAY)).toBe(1_579_452_055n);
+    expect(feeFor(100_000_000_000n, 2n * 10n ** 15n, 180n * DAY)).toBe(98_630_137n);
   });
 
   it("matches the contract's margin arithmetic", () => {
