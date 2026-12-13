@@ -1,0 +1,115 @@
+import { afterEach, describe, expect, it } from "vitest";
+import type { AddressInfo } from "node:net";
+import { WAD, YEAR, borrowIndex } from "annum-sdk";
+import { openDb } from "../src/db.js";
+import { loadConfig } from "../src/config.js";
+import { Engine } from "../src/engine.js";
+import { FakeMorpho, Sim, params, tsOf } from "./fake-morpho.js";
+
+const NVDA = "0xd0601ce157db5bdc3162bbac2a2c8af5320d9eec";
+
+/** A chain with one live USDG market driven by Sim and one empty USDG market. */
+function chain() {
+  const f = new FakeMorpho();
+  const id = f.createMarket(300n, params(NVDA));
+  const empty = f.createMarket(310n, params(NVDA, 770000000000000000n));
+  const sim = new Sim(f, id, 300n);
+  let b = 400n;
+  sim.supply(b, 5_000_000_000_000n);
+  sim.borrow((b += 10n), 4_000_000_000_000n);
+  for (let i = 0; i < 30; i++) sim.borrow((b += 200_000n), 1_000_000n);
+  f.head = b + 200_000n;
+  const now = () => tsOf(f.head);
+  const client = {
+    getBlockNumber: async () => f.head,
+    getBlock: async (a: { blockNumber?: bigint }) => ({ number: a.blockNumber ?? f.head, timestamp: tsOf(a.blockNumber ?? f.head) }),
+    request: async () => [],
+    multicall: async ({ contracts, allowFailure }: { contracts: { address: string; functionName: string; args?: unknown[] }[]; allowFailure: boolean }) =>
+      contracts.map((c) => {
+        let v: unknown;
+        if (c.functionName === "market") {
+          const s = c.args![0] === id ? sim.s : { totalSupplyAssets: 0n, totalSupplyShares: 0n, totalBorrowAssets: 0n, totalBorrowShares: 0n, lastUpdate: 1n, fee: 0n };
+          v = [s.totalSupplyAssets, s.totalSupplyShares, s.totalBorrowAssets, s.totalBorrowShares, s.lastUpdate, s.fee];
+        } else if (c.functionName === "borrowRateView") v = sim.rate;
+        else if (c.functionName === "symbol") v = "NVDA";
+        else if (c.functionName === "name") v = "NVIDIA";
+        else if (c.functionName === "decimals") v = 18;
+        return allowFailure ? { status: "success", result: v } : v;
+      }),
+  };
+  return { f, id, empty, sim, client, now };
+}
+
+let engine: Engine | null = null;
+afterEach(async () => {
+  await engine?.stop();
+  engine = null;
+});
+
+async function boot() {
+  const c = chain();
+  const cfg = { ...loadConfig({}), port: 0, host: "127.0.0.1", historyMinSupply: 1n };
+  engine = new Engine({ cfg, client: c.client as never, db: openDb(":memory:"), getLogs: c.f.getLogs });
+  engine.history.d.confirmations = 0n;
+  await engine.discoverOnce();
+  while (engine.history.cursor() < c.f.head) await engine.historyOnce();
+  await engine.boardOnce();
+  await engine.start({ api: true });
+  const port = (engine.server!.address() as AddressInfo).port;
+  const get = async (p: string, headers: Record<string, string> = {}) => {
+    const r = await fetch(`http://127.0.0.1:${port}${p}`, { headers });
+    return { status: r.status, body: (await r.json()) as any };
+  };
+  return { ...c, get };
+}
+
+describe("engine API: the live rate board", () => {
+  it("lists live USDG markets, and every one with all=1", async () => {
+    const { get, id } = await boot();
+    const live = await get("/api/markets");
+    expect(live.status).toBe(200);
+    expect(live.body.count).toBe(2);
+    expect(live.body.live).toBe(1);
+    expect(live.body.markets.map((m: { id: string }) => m.id)).toEqual([id.toLowerCase()]);
+    expect(live.body.markets[0].collateral.symbol).toBe("NVDA");
+    const all = await get("/api/markets?all=1");
+    expect(all.body.markets).toHaveLength(2);
+  });
+
+  it("serves the board: spot, time-averaged and realized rates from the chain and the history", async () => {
+    const { get, id, sim } = await boot();
+    const b = await get("/api/board");
+    const row = b.body.rows[0];
+    expect(row.id).toBe(id.toLowerCase());
+    expect(row.borrowApr).toBe((sim.rate * YEAR).toString());
+    expect(Number(row.avgBorrowApr) / 1e18).toBeCloseTo(0.05, 3);
+    expect(row.avgReady).toBe(true);
+    expect(Number(row.utilization) / 1e18).toBeCloseTo(0.8, 2);
+    expect(Number(row.realized.day) / 1e18).toBeCloseTo(0.05, 3);
+    expect(BigInt(row.borrowIndex)).toBeGreaterThan(borrowIndex(sim.s) - 1n);
+  });
+
+  it("answers one market with its rate and its history in hourly or daily points", async () => {
+    const { get, id } = await boot();
+    const one = await get(`/api/markets/${id}`);
+    expect(one.body.rate.id).toBe(id.toLowerCase());
+    expect(one.body.history.accruals).toBeGreaterThan(30);
+    const days = await get(`/api/markets/${id}/history?bucket=day`);
+    const hours = await get(`/api/markets/${id}/history?bucket=hour`);
+    expect(hours.body.points.length).toBeGreaterThan(days.body.points.length);
+    expect((await get(`/api/markets/${id}/history?bucket=week`)).status).toBe(400);
+    expect((await get(`/api/markets/0x${"ab".repeat(32)}`)).status).toBe(404);
+    expect((await get("/api/nothing")).status).toBe(404);
+  });
+
+  it("reports its health and limits each visitor's requests", async () => {
+    const { get } = await boot();
+    const h = await get("/api/health");
+    expect(h.body.history.caughtUp).toBe(true);
+    expect(h.body.markets.tracked).toBe(1);
+    let last = 200;
+    for (let i = 0; i < 605 && last === 200; i++) last = (await get("/healthz", { "x-forwarded-for": "9.9.9.9" })).status;
+    expect(last).toBe(429);
+    expect((await get("/healthz")).status).toBe(200); // the site's own server rendering is not counted
+  });
+});

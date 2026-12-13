@@ -1,0 +1,85 @@
+# Engine API
+
+The engine is a read-only JSON API over HTTP, plus one event stream. Every route is `GET`, open to any origin, and
+answers from memory or SQLite (nothing waits on the chain). Amounts are decimal strings of raw units: USDG has 6
+decimals, rates and indices are WAD (1e18 = 100% a year, or an index of 1.0). Addresses and ids are lowercase.
+
+Rate limit: 600 requests a minute per visitor, by the first address in `x-forwarded-for`. A request without that header
+(a site's own server rendering) is not counted. Over the limit: `429 {"error":"slow down"}`. Unknown routes and unknown
+ids answer `404 {"error":"not found"}`; bad parameters `400 {"error": "..."}`.
+
+The SDK wraps every route (see SDK.md); a site can call the SDK or the routes directly.
+
+## Rates
+
+### `GET /api/board`
+
+The live rate board: every live Morpho USDG market with at least 1,000 USDG supplied, largest first, read at one block
+every 15 seconds.
+
+```json
+{
+  "at": 1797162315, "block": "137041547", "window": 21600,
+  "rows": [{
+    "id": "0xc845...cddd6",
+    "collateral": { "token": "0x5d3a...ef34", "symbol": "USDe", "decimals": 18 },
+    "lltv": "915000000000000000", "irm": "0x2bd3...0fa1",
+    "borrowApr": "41833308294144000", "supplyApr": "37468226080080000",
+    "avgBorrowApr": "41790000000000000", "avgSupplyApr": "37400000000000000", "avgSpan": 21700, "avgReady": true,
+    "utilization": "895655343115255800", "supplied": "265708958690208", "borrowed": "238879374940160",
+    "borrowIndex": "1019942141969088527", "supplyIndex": "1017737372581964074", "fee": "0",
+    "realized": { "day": "41900000000000000", "week": "42000000000000000", "month": null }
+  }]
+}
+```
+
+- `borrowApr`, `supplyApr`: the rate at this moment, per year (supply is after Morpho's fee).
+- `avgBorrowApr`, `avgSupplyApr`: the time-averaged rate Annum prices against (growth of the index over the last
+  `window` seconds, RateOracle's method). `avgReady` false means it covers less than a quarter of the window.
+- `realized`: what borrowers actually paid over the last day, week and month, from the history; null where the history
+  does not reach back that far.
+
+### `GET /api/markets`
+
+Every Morpho market that lends USDG and has borrowers (`?all=1`: every USDG market, live or not), largest first.
+
+```json
+{ "count": 518, "live": 73, "markets": [{ "id": "0x...", "loanToken": "0x5fc5...d168",
+  "collateral": { "token": "0x...", "symbol": "USDe", "name": "...", "decimals": 18 }, "oracle": "0x...",
+  "irm": "0x...", "lltv": "915000000000000000", "createdBlock": 45057, "live": true,
+  "supplied": "265708958690208", "borrowed": "238879374940160", "utilization": "899...", "fee": "0" }] }
+```
+
+### `GET /api/markets/:id`
+
+One market: `{ market, rate, history: { from, accruals } }`. `rate` is its board row (null when not on the board),
+`history.from` the time of its first accrual.
+
+### `GET /api/markets/:id/history?bucket=day|hour&from=&to=`
+
+The market's history, one point per bucket (the last state in it), oldest first. `from` and `to` are unix seconds.
+
+```json
+{ "id": "0x...", "bucket": "day", "points": [
+  { "ts": 1790000000, "borrowIndex": "1000123...", "supplyIndex": "1000101...", "rate": "1585489599",
+    "borrowed": "238879374940160", "supplied": "265708958690208" } ] }
+```
+
+`rate` is per second (WAD), the rate Morpho charged over the period that ended at that point; multiply by 31,536,000
+for a yearly rate. The realized rate between two points is `(i1 - i0) / i0 * 31536000 / (t1 - t0)`.
+
+## Engine
+
+### `GET /api/health`
+
+`{ ok, engine: { startedAt, version, lastBoardAt, lastError }, history: { throughBlock, chainHead, behindBlocks,
+caughtUp, lastError }, markets: { usdg, live, tracked }, keepers: [{ name, on }], stream: { clients } }`
+
+### `GET /healthz`
+
+`{ "ok": true }` while the process runs.
+
+### `GET /api/stream`
+
+Server-sent events. `event: board` after every board refresh with `{ at, block, rows: [{ id, borrowApr, supplyApr,
+avgBorrowApr, utilization }] }`. Every event is also sent on the default stream as `{ event, ...data }`.
