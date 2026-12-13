@@ -4,7 +4,7 @@ pragma solidity ^0.8.26;
 import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
 import {AnnumAuth} from "./governance/AnnumAuth.sol";
 import {MorphoMath} from "./libraries/MorphoMath.sol";
-import {IMorpho, IIrm, MarketParams, Market} from "./interfaces/IMorpho.sol";
+import {IMorpho, IIrm, IMorphoOracle, MarketParams, Market} from "./interfaces/IMorpho.sol";
 
 /// @title RateOracle
 /// @notice Morpho's real USDG rates, read from Morpho's own state. For every listed Morpho market it gives:
@@ -34,6 +34,13 @@ contract RateOracle is AnnumAuth {
     uint8 public constant HALTED = 2;
     uint8 public constant RATE_MODEL_DOWN = 3;
     uint8 public constant NOT_READY = 4;
+    uint8 public constant PRICE_ORACLE_DOWN = 5;
+    uint8 public constant RATE_JUMP = 6;
+    uint8 public constant LOSS = 7;
+
+    uint64 public constant MIN_JUMP = 0.05e18;
+    uint64 public constant MAX_JUMP = 1e18;
+    uint256 public constant LOSS_PAUSE = 1 days;
     uint32 public constant MIN_WINDOW = 1 hours;
     uint32 public constant MAX_WINDOW = 7 days;
 
@@ -57,11 +64,17 @@ contract RateOracle is AnnumAuth {
     bytes32[] public markets;
     /// @notice The span the time-averaged rate covers.
     uint32 public window = 6 hours;
+    /// @notice How far the rate at this moment may sit from the time-averaged rate before the breaker trips.
+    uint64 public maxJump = 0.15e18;
+    /// @notice Until when a market that took a loss (its supply index fell) takes no new risk.
+    mapping(bytes32 id => uint256) public lossUntil;
 
     event Listed(bytes32 indexed id, address collateral, uint256 lltv);
     event Delisted(bytes32 indexed id);
     event Halted(bytes32 indexed id, bool halted);
     event WindowSet(uint32 window);
+    event MaxJumpSet(uint64 maxJump);
+    event LossSeen(bytes32 indexed id, uint256 supplyIndexBefore, uint256 supplyIndexNow);
     event Observed(bytes32 indexed id, uint256 borrowIndex, uint256 supplyIndex);
 
     error NotUsdg(address loanToken);
@@ -163,16 +176,55 @@ contract RateOracle is AnnumAuth {
     // ---------- status ----------
 
     /// @notice OK when the market may take new risk (new swaps, caps, rolls, liquidity leaving), else the reason.
-    ///         Closing, settling, adding margin and liquidating never depend on it.
+    ///         Closing, settling, adding margin and liquidating never depend on it. The circuit breaker:
+    ///         - HALTED: the guardian halted it;
+    ///         - RATE_MODEL_DOWN: Morpho's rate model does not answer;
+    ///         - PRICE_ORACLE_DOWN: the market's collateral price oracle does not answer, so Morpho itself can take no
+    ///           borrows or liquidations there (the market is in effect paused);
+    ///         - RATE_JUMP: the rate at this moment is more than `maxJump` away from the time-averaged rate;
+    ///         - LOSS: the supply index fell (bad debt written off) within the last day;
+    ///         - NOT_READY: the average does not cover a quarter of the window yet.
     function status(bytes32 id) public view virtual returns (uint8) {
         Info storage i = _info[id];
         if (!i.listed) return NOT_LISTED;
         if (i.halted) return HALTED;
-        (bool ok,) = _tryNow(id);
+        (bool ok, Market memory m) = _tryNow(id);
         if (!ok) return RATE_MODEL_DOWN;
-        (,, bool ready) = twar(id, BORROW);
+        if (!_priceOk(i.params.oracle)) return PRICE_ORACLE_DOWN;
+        if (block.timestamp < lossUntil[id] || _supplyFell(id, MorphoMath.supplyIndex(m))) return LOSS;
+        (uint256 avg,, bool ready) = twar(id, BORROW);
         if (!ready) return NOT_READY;
+        uint256 spotApr;
+        try IIrm(i.params.irm).borrowRateView(i.params, m) returns (uint256 r) {
+            spotApr = r * MorphoMath.YEAR;
+        } catch {
+            return RATE_MODEL_DOWN;
+        }
+        if ((spotApr > avg ? spotApr - avg : avg - spotApr) > maxJump) return RATE_JUMP;
         return OK;
+    }
+
+    function setMaxJump(uint64 j) external onlyOwner {
+        if (j < MIN_JUMP || j > MAX_JUMP) revert BadWindow();
+        maxJump = j;
+        emit MaxJumpSet(j);
+    }
+
+    function _priceOk(address o) internal view returns (bool) {
+        if (o.code.length == 0) return false;
+        try IMorphoOracle(o).price() returns (uint256 p) {
+            return p > 0;
+        } catch {
+            return false;
+        }
+    }
+
+    /// @dev The supply index now below the newest observation (more than rounding): lenders took a loss.
+    function _supplyFell(bytes32 id, uint256 sNow) internal view returns (bool) {
+        Info storage i = _info[id];
+        if (i.count == 0) return false;
+        uint256 last = _obs[id][(i.head + OBS - 1) % OBS].supplyIndex;
+        return sNow + sNow / 1e9 < last;
     }
 
     // ---------- the time-averaged rate ----------
@@ -188,10 +240,15 @@ contract RateOracle is AnnumAuth {
     function poke(bytes32 id) public returns (bool written) {
         Info storage i = _info[id];
         if (!i.listed) return false;
-        if (i.count > 0 && block.timestamp - _obs[id][(i.head + OBS - 1) % OBS].t < window / 48) return false;
         (bool ok, Market memory m) = _tryNow(id);
         if (!ok) return false;
-        _write(id, MorphoMath.borrowIndex(m), MorphoMath.supplyIndex(m));
+        uint256 s = MorphoMath.supplyIndex(m);
+        if (_supplyFell(id, s) && lossUntil[id] < block.timestamp) {
+            lossUntil[id] = block.timestamp + LOSS_PAUSE;
+            emit LossSeen(id, _obs[id][(i.head + OBS - 1) % OBS].supplyIndex, s);
+        }
+        if (i.count > 0 && block.timestamp - _obs[id][(i.head + OBS - 1) % OBS].t < window / 48) return false;
+        _write(id, MorphoMath.borrowIndex(m), s);
         return true;
     }
 
