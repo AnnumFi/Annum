@@ -192,3 +192,33 @@ contract MockToken is ERC20 {
         _burn(msg.sender, amount);
     }
 }
+
+/// @notice A Chainlink feed with a settable answer and update time.
+contract MockFeed {
+    uint8 public decimals;
+    int256 public answer;
+    uint256 public updatedAt;
+    bool public broken;
+    string public description;
+
+    constructor(uint8 d, int256 a, string memory desc) {
+        decimals = d;
+        answer = a;
+        updatedAt = block.timestamp;
+        description = desc;
+    }
+
+    function set(int256 a, uint256 at) external {
+        answer = a;
+        updatedAt = at;
+    }
+
+    function setBroken(bool b) external {
+        broken = b;
+    }
+
+    function latestRoundData() external view returns (uint80, int256, uint256, uint256, uint80) {
+        require(!broken, "feed down");
+        return (1, answer, updatedAt, updatedAt, 1);
+    }
+}

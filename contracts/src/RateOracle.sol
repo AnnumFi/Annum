@@ -27,6 +27,13 @@ contract RateOracle is AnnumAuth {
     address public immutable usdg;
 
     uint256 public constant OBS = 96;
+
+    // what status() answers: OK, or why a market takes no new risk right now
+    uint8 public constant OK = 0;
+    uint8 public constant NOT_LISTED = 1;
+    uint8 public constant HALTED = 2;
+    uint8 public constant RATE_MODEL_DOWN = 3;
+    uint8 public constant NOT_READY = 4;
     uint32 public constant MIN_WINDOW = 1 hours;
     uint32 public constant MAX_WINDOW = 7 days;
 
@@ -153,6 +160,21 @@ contract RateOracle is AnnumAuth {
         supplied = m.totalSupplyAssets;
     }
 
+    // ---------- status ----------
+
+    /// @notice OK when the market may take new risk (new swaps, caps, rolls, liquidity leaving), else the reason.
+    ///         Closing, settling, adding margin and liquidating never depend on it.
+    function status(bytes32 id) public view virtual returns (uint8) {
+        Info storage i = _info[id];
+        if (!i.listed) return NOT_LISTED;
+        if (i.halted) return HALTED;
+        (bool ok,) = _tryNow(id);
+        if (!ok) return RATE_MODEL_DOWN;
+        (,, bool ready) = twar(id, BORROW);
+        if (!ready) return NOT_READY;
+        return OK;
+    }
+
     // ---------- the time-averaged rate ----------
 
     function setWindow(uint32 w) external onlyOwner {
@@ -236,6 +258,21 @@ contract RateOracle is AnnumAuth {
             }
         }
         return (true, MorphoMath.accrue(m, p, rate));
+    }
+
+    // ---------- Morpho positions ----------
+
+    /// @notice What `who` owes on a market now, rounded up as Morpho charges on repay.
+    function debtOf(bytes32 id, address who) external view returns (uint256) {
+        Market memory m = marketNow(id);
+        uint256 shares = morpho.position(id, who).borrowShares;
+        return Math.mulDiv(shares, uint256(m.totalBorrowAssets) + 1, uint256(m.totalBorrowShares) + 1e6, Math.Rounding.Ceil);
+    }
+
+    /// @notice What `shares` of a market's supply are worth now, rounded down as Morpho pays on withdraw.
+    function depositOf(bytes32 id, uint256 shares) external view returns (uint256) {
+        Market memory m = marketNow(id);
+        return MorphoMath.toAssetsDown(shares, m.totalSupplyAssets, m.totalSupplyShares);
     }
 
     function _onList(bytes32 id) internal {
