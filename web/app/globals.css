@@ -48,8 +48,8 @@ sup{font-family:var(--mono);font-size:.5em;vertical-align:super;line-height:0;ma
 .hero{display:grid;grid-template-columns:46fr 54fr;height:100vh;height:100svh;min-height:680px;max-height:1100px;position:relative}
 .photo{position:relative;overflow:hidden;background:var(--bg2);order:2}
 .photo img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transition:opacity 1.2s ease,transform 2.4s var(--ease)}
-/* Day and night are the same towers, framed the same way */
-#hero-image-night,#hero-image-day{object-position:50% 40%}
+/* Day and night are the same towers: both framed the way the day photo was */
+#hero-image-night,#hero-image-day{object-position:50% 100%}
 [data-theme="dark"] .day,[data-theme="light"] .night{opacity:0}
 .photo::before{content:"";position:absolute;inset:0 0 auto 0;height:150px;background:linear-gradient(var(--bg),transparent);opacity:.75;z-index:1;pointer-events:none;transition:opacity .7s}
 .photo::after{content:"";position:absolute;inset:auto 0 0 0;height:230px;background:linear-gradient(transparent,var(--bg));opacity:.86;z-index:1;pointer-events:none}
@@ -379,6 +379,7 @@ h1{letter-spacing:-.035em;line-height:1}
   .hero{display:block;position:relative;overflow:hidden;--ph:clamp(380px,58svh,560px)}
   .photo{position:static;height:auto;min-height:0;overflow:visible;background:none}
   .photo img{inset:0 0 auto 0;height:var(--ph)}
+  #hero-image-night,#hero-image-day{object-position:50% 60%}
   .photo::before{height:130px}
   .photo::after,[data-theme="light"] .hero .photo::after{inset:auto;left:0;right:0;top:calc(var(--ph)*.4);height:calc(var(--ph)*.6 + 2px);opacity:1;background:linear-gradient(transparent,color-mix(in srgb,var(--bg) 72%,transparent) 58%,var(--bg) 96%)}
   .curtain{inset:0 0 auto 0;height:var(--ph)}
@@ -406,6 +407,7 @@ h1{letter-spacing:-.035em;line-height:1}
 }
 @media (max-width:820px){
   .fig-num{font-size:min(17vw,76px)}
+  #hero-image-night,#hero-image-day{object-position:50% 68%}
 }
 @media (min-width:821px) and (max-width:1180px){
   /* small laptops and landscape tablets: keep the hero column inside one screen */
@@ -415,6 +417,7 @@ h1{letter-spacing:-.035em;line-height:1}
 }
 @media (max-width:600px){
   /* narrow screens: enlarge the day photo so the tower fills the band instead of fog */
+  #hero-image-night,#hero-image-day{width:124%;left:-12%;right:auto;object-position:50% 100%}
   /* lock diagram fits the screen, with type scaled up to stay readable */
   .dg-wrap{overflow:visible;margin-top:30px}
   .dg{min-width:0}
