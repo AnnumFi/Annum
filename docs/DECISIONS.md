@@ -102,3 +102,8 @@ Choices made while building Annum, and why. Newest at the bottom of each section
   `discountMaxBps` (5%) and the bonus from 0 to `bonusMaxBps` (0.5%) of the notional, paid out of what is left. The
   first liquidator to accept wins, so the discount is the smallest anyone accepts. The swap then closes at the market;
   what is left goes to the owner, a shortfall is the pool's. Adding margin back above maintenance ends the auction.
+- **Rolling.** A swap with `autoRoll` opens its next term inside `settle`, for its current holder, at the pool's rate
+  then, if that rate is within its `rollLimit` (0: any rate), the market is taking risk, the pool and the Morpho market's
+  open-interest cap take it, and the USDG left after settlement (less the new fee) plus its stock margin covers the
+  initial margin. Stock margin moves to the new swap. If any of that fails the swap simply ends and everything is
+  credited to the holder; a roll never fails a settlement.
