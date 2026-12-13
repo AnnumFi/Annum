@@ -245,7 +245,7 @@ One cap, with `live: { cap, payoutNow, growth }` while open.
 ### `GET /api/vaults/:address`
 
 ```json
-{ "vault": "0x...", "name": "Annum Liquidity", "symbol": "aLIQ", "totalAssets": "1003000000000",
+{ "vault": "0x...", "name": "Annum Liquidity, USDe market", "symbol": "aLIQ-USDe", "totalAssets": "1003000000000",
   "totalSupply": "1000000000000000000", "sharePrice": "1003000", "available": "650000000000", "idleBps": 1000,
   "depositsPaused": false, "pastGrowth": { "week": "...", "month": null }, "risk": { "stressLoss": "41000000000" },
   "fees": { "week": "...", "month": "..." },

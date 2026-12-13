@@ -14,5 +14,7 @@ echo "4/4  read back from the chain ($OUT)"
 set -a; source "$OUT"; set +a
 echo "     timelock $ANNUM_TIMELOCK admin $(cast call "$ANNUM_TIMELOCK" 'admin()(address)' --rpc-url "$RPC") delay $(cast call "$ANNUM_TIMELOCK" 'delay()(uint256)' --rpc-url "$RPC")"
 for v in ANNUM_RATES ANNUM_MARGIN ANNUM_POOLS ANNUM_SWAPS ANNUM_CAPS ANNUM_VAULTS; do
-  echo "     $v ${!v} pending owner $(cast call "${!v}" 'pendingOwner()(address)' --rpc-url "$RPC")"
+  for a in ${!v//,/ }; do
+    echo "     $v $a pending owner $(cast call "$a" 'pendingOwner()(address)' --rpc-url "$RPC")"
+  done
 done

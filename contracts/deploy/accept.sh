@@ -10,5 +10,7 @@ run_script script/Deploy.s.sol:AcceptOwnership "$1" "${2:-}"
 [ "${2:-}" = "--broadcast" ] || exit 0
 echo "4/4  read back"
 for v in ANNUM_RATES ANNUM_MARGIN ANNUM_POOLS ANNUM_SWAPS ANNUM_CAPS ANNUM_VAULTS; do
-  echo "     $v owner $(cast call "${!v}" 'owner()(address)' --rpc-url "$RPC")"
+  for a in ${!v//,/ }; do
+    echo "     $v $a owner $(cast call "$a" 'owner()(address)' --rpc-url "$RPC")"
+  done
 done

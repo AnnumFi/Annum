@@ -22,7 +22,9 @@ echo
 echo "Verify on Blockscout once deployed (constructor arguments are read from the chain by the explorer when it can,"
 echo "otherwise pass --constructor-args with the values the deploy used):"
 for v in ANNUM_TIMELOCK:AnnumTimelock ANNUM_RATES:RateOracle ANNUM_MARGIN:MarginAssets ANNUM_POOLS:RatePools ANNUM_SWAPS:AnnumSwaps ANNUM_CAPS:AnnumCaps ANNUM_LENS:AnnumLens ANNUM_ORDERS:AnnumOrders ANNUM_VAULTS:AnnumVault; do
-  addr=${!v%%:*}; var=${v%%:*}; name=${v##*:}
+  var=${v%%:*}; name=${v##*:}
   [ -n "${!var:-}" ] || continue
-  echo "forge verify-contract ${!var} $name --verifier blockscout --verifier-url https://robinhoodchain.blockscout.com/api/"
+  for a in ${!var//,/ }; do
+    echo "forge verify-contract $a $name --verifier blockscout --verifier-url https://robinhoodchain.blockscout.com/api/"
+  done
 done

@@ -167,8 +167,8 @@ Choices made while building Annum, and why. Newest at the bottom of each section
   long a clean wind-down takes: if a market ever has to be wound down, new risk stops at once but open swaps run to
   maturity, so the longest term is how long the pools, the vaults' liquidity behind them and the keepers have to be kept
   going. `RatePools.MAX_TERM` is 180 days in code, so no pool, and so no swap or cap, can be opened for longer. The
-  rehearsal moves part of the vault onto the 180 day pools through the timelock and runs a 180 day swap to settlement on
-  a local fork (24 of 24 checks).
+  rehearsal trades all four terms straight after the deploy and runs the 90 and 180 day swaps to settlement on a local
+  fork (24 of 24 checks).
 - **The expected rate on chain** is each pool's mid, readable by any contract through `AnnumRateFeed`
   (AggregatorV3 shape). It is computed in the block it is read and reverts while there is no price, so it never hands a
   consumer a stale or empty number.
@@ -186,6 +186,20 @@ Choices made while building Annum, and why. Newest at the bottom of each section
   cannot steal it. A vault spreads its USDG over up to nine pools by target weights the timelock sets (at least 2% stays
   idle, 10% to start) and earns what its pools earn: swap fees, cap premiums and the pools' side of every swap result,
   which can be negative. The guardian can pause deposits; withdrawals are never paused by the vault itself.
+- **Every term has liquidity from the first deposit: one vault per market, its targets set at deployment** (13 December
+  2026). The deploy script gives each listed market its own vault and sets that vault's targets on the market's eight
+  pools (7, 30, 90 and 180 days, borrow and supply side) before it hands the vault to the timelock, so the first deposit
+  and a `rebalance` put liquidity behind every term and no timelock step is needed at launch. One vault per market, not
+  one for all of them, because a vault holds at most nine pools (eight per market fits, forty for five markets does not,
+  and that bound stays as reviewed), and because a loss on one Morpho market then stays with the liquidity behind that
+  market. The starting weights are the same on both sides: 6% to the 7 day pool, 13% to 30 days, 12% to 90 days and 14%
+  to 180 days (45% a side, 10% idle). A pool's capacity is its value times 365 over the stress move times the term, so
+  the same USDG covers a sixth as much at 180 days as at 30; the longer terms get more than an even share to keep their
+  prices from moving a long way on modest trades, but not in proportion to the term, which would leave the short terms
+  with almost nothing. On a vault of 1,000,000 USDG the most open imbalance each pool takes (where its price reaches the
+  edge of its band) is about 15.6 million USDG at 7 days, 7.9 million at 30, 2.4 million at 90 and 1.4 million at 180,
+  on each side. The timelock can change any vault's targets with `setTargets` after 48 hours, as before; the rehearsal
+  trades every term on the USDe market straight after the deploy.
 - **Liquidity is placed around the current rate by the pool, not by the vault.** Each pool's band is centred on
   Morpho's time-averaged rate and moves with it every block, so a vault's liquidity never sits at a stale rate and
   nobody has to move it. `rebalance` only restores the split between pools and the idle buffer; the keeper calls it when

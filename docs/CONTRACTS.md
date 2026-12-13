@@ -83,7 +83,8 @@ expiry, pool, notional (amount for earn), margin, maxFee, limitRate, rollLimit, 
 
 ## AnnumVault
 
-ERC-4626 on USDG ("Annum Liquidity", aLIQ, 12 decimals). `deposit`, `mint`, `withdraw`, `redeem`, `totalAssets`,
+ERC-4626 on USDG, one per listed market ("Annum Liquidity, USDe market", aLIQ-USDe, 12 decimals), at most nine pools
+each; the deploy sets each vault's targets on its market's eight pools (7, 30, 90 and 180 days, both sides). `deposit`, `mint`, `withdraw`, `redeem`, `totalAssets`,
 `available()` (what can leave now), `maxWithdraw`, `maxRedeem`, `targets()`, `weightBps(pool)`, `idleBps`,
 `rebalance()` (anyone). Timelock: `setTargets(pools, weights, idle)`. Guardian: `setDepositsPaused`. Events:
 `TargetsSet`, `Rebalanced`, `DepositsPaused`, plus ERC-4626's.
