@@ -1,0 +1,19 @@
+# annum-sdk
+
+Typed client for Annum on Robinhood Chain: Morpho's real USDG rates, the rate curve, quotes to lock a rate, earn a
+fixed rate or buy a rate cap, positions, and unsigned transactions for every action. Exact integer arithmetic that
+matches the contracts. One dependency: viem.
+
+```ts
+import { Annum, formatRate } from "annum-sdk";
+
+const annum = new Annum({ engineUrl: "https://<engine host>/api" });
+const { rows } = await annum.board();
+console.log(rows.map((r) => `${r.collateral.symbol} ${formatRate(BigInt(r.borrowApr))}`));
+
+// read a market's rate straight from the chain, no engine
+const rate = await annum.readRate(rows[0].id as `0x${string}`);
+```
+
+Full reference: docs/SDK.md in the repository. Robinhood Chain only (chain id 4663). MIT. Using Annum is at your own
+risk; nothing here is advice or a promise of any return.

@@ -12,7 +12,11 @@
       "import": "./dist/index.js"
     }
   },
-  "files": ["dist", "README.md"],
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "test": "vitest run",
@@ -26,6 +30,16 @@
     "typescript": "5.9.3",
     "vitest": "4.1.12"
   },
-  "keywords": ["annum", "robinhood-chain", "morpho", "fixed-rate", "interest-rate-swap", "usdg", "sdk"],
-  "engines": { "node": ">=20" }
+  "keywords": [
+    "annum",
+    "robinhood-chain",
+    "morpho",
+    "fixed-rate",
+    "interest-rate-swap",
+    "usdg",
+    "sdk"
+  ],
+  "engines": {
+    "node": ">=20"
+  }
 }

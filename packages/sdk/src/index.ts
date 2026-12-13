@@ -8,3 +8,5 @@ export * from "./annum-abis.js";
 export * from "./terms.js";
 export * from "./loans.js";
 export * from "./caps.js";
+export * from "./format.js";
+export * from "./client.js";

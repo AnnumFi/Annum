@@ -10,6 +10,28 @@ ids answer `404 {"error":"not found"}`; bad parameters `400 {"error": "..."}`.
 
 The SDK wraps every route (see SDK.md); a site can call the SDK or the routes directly.
 
+## What each part of the site reads
+
+| Page | Engine routes | SDK |
+| --- | --- | --- |
+| Home, rate board | `/api/board`, `/api/curve?market=`, `/api/stream` | `board()`, `curve()` |
+| A market | `/api/markets/:id`, `/api/markets/:id/history`, `/api/curve`, `/api/lookback` | `market()`, `history()`, `curve()`, `lookback()` |
+| Lock your rate | `/api/wallet/:address/loans`, `/api/quote/lock`, `/api/lookback` | `walletLoans()`, `quoteLock()`, `prepareLock()` |
+| Earn a fixed rate | `/api/quote/earn` | `quoteEarn()`, `prepareEarn()` |
+| Rate caps | `/api/quote/cap` | `quoteCap()`, `prepareCap()` |
+| Limit orders | `/api/wallet/:address/positions` (orders) | `prepareOrder()`, `prepareCancelOrder()` |
+| Portfolio | `/api/wallet/:address/positions`, `/api/positions/:id`, `/api/caps/:id` | `walletPositions()`, `position()`, `prepareClose()`, `prepareSettings()`, `prepareAddMargin()`, `prepareWithdrawMargin()`, `prepareClaim()`, `prepareClaimCap()` |
+| The curve | `/api/curve`, `/api/curve/history`, `/api/pools` | `curve()`, `curveHistory()`, `pools()` |
+| Liquidity | `/api/vaults`, `/api/vaults/:address`, `/api/vaults/:address/history` | `vaults()`, `vault()`, `prepareVaultDeposit()`, `prepareVaultRedeem()` |
+| Token | `/api/burns` | `burns()` |
+| Status | `/api/health`, `/api/uptime`, `/api/keepers` | `health()`, `uptime()`, `keepers()` |
+| Contracts | `/api/contracts` | `contracts()` |
+
+Until Annum's contracts are deployed, every route still answers: the board, markets, history, loans and lookback are
+real Morpho data; quotes say `available: false` with a reason (and a clearly labelled `model` where one makes sense);
+the curve, pools, positions, vaults and burns say `deployed: false` or return empty lists. A site shows those as empty
+states, never as sample data.
+
 ## Rates
 
 ### `GET /api/board`

@@ -1,0 +1,72 @@
+import { describe, expect, it } from "vitest";
+import { decodeFunctionData } from "viem";
+import { Annum, EngineError } from "../src/client.js";
+import { formatFixed, parseFixed, formatRate, parseRate, formatUsdg, parseUsdg } from "../src/format.js";
+import { AnnumSwapsAbi } from "../src/annum-abis.js";
+import { USDG } from "../src/addresses.js";
+
+const SWAPS = "0x00000000000000000000000000000000000000a1" as const;
+const WALLET = "0x00000000000000000000000000000000000000b2" as const;
+const POOL = ("0x" + "77".repeat(32)) as `0x${string}`;
+
+describe("formatting without floats", () => {
+  it("round-trips exact amounts", () => {
+    expect(formatUsdg(1_234_567_891n)).toBe("1234.56");
+    expect(formatFixed(1_234_567_891n, 6)).toBe("1234.567891");
+    expect(parseUsdg("0.05")).toBe(50_000n);
+    expect(parseUsdg("1000")).toBe(1_000_000_000n);
+    expect(() => parseUsdg("0.0000001")).toThrow();
+    expect(() => parseUsdg("1e3")).toThrow();
+    expect(parseFixed("-2.5", 18)).toBe(-2_500_000_000_000_000_000n);
+    expect(formatRate(42_500_000_000_000_000n)).toBe("4.25%");
+    expect(parseRate("4.25%")).toBe(42_500_000_000_000_000n);
+  });
+});
+
+describe("the client", () => {
+  const routes: Record<string, unknown> = {
+    "/api/board": { at: 1, block: "2", window: 21600, rows: [] },
+    "/api/contracts": { contracts: { swaps: SWAPS } },
+    "/api/quote/lock?market=0xabc&term=30&wallet=0xdef": { available: false, reason: "not deployed" },
+  };
+  const asked: string[] = [];
+  const fetchFn = (async (url: string) => {
+    const path = url.replace("http://engine.test", "");
+    asked.push(path);
+    const body = routes[path];
+    return new Response(JSON.stringify(body ?? { error: "not found" }), { status: body ? 200 : 404 });
+  }) as typeof fetch;
+  const chain = { readContract: async ({ functionName }: { functionName: string }) => (functionName === "allowance" ? 0n : 0n) };
+  const a = new Annum({ engineUrl: "http://engine.test/api", fetch: fetchFn, client: chain as never });
+
+  it("reads the engine and turns errors into EngineError", async () => {
+    expect((await a.board()).window).toBe(21600);
+    expect((await a.quoteLock({ market: "0xabc", term: 30n * 86_400n, wallet: "0xdef" })).available).toBe(false);
+    expect(asked).toContain("/api/quote/lock?market=0xabc&term=30&wallet=0xdef");
+    await expect(a.market("0xnope")).rejects.toBeInstanceOf(EngineError);
+    await expect(new Annum({ client: chain as never }).board()).rejects.toThrow(/engineUrl/);
+  });
+
+  it("prepares a lock as an approval and an open linked to the loan", async () => {
+    const txs = await a.prepareLock({ pool: POOL, notional: 100_000_000_000n, margin: 2_000_000_000n, maxFee: 20_000_000n, limitRate: 50_000_000_000_000_000n, wallet: WALLET, autoRoll: true, deadline: 99n });
+    expect(txs).toHaveLength(2);
+    expect(txs[0]!.to).toBe(USDG);
+    expect(txs[1]!.to).toBe(SWAPS);
+    expect(txs[1]!.chainId).toBe(4663);
+    const d = decodeFunctionData({ abi: AnnumSwapsAbi, data: txs[1]!.data });
+    expect(d.functionName).toBe("open");
+    const p = (d.args as unknown as [{ payFixed: boolean; linkLoan: boolean; autoRoll: boolean; recipient: string; notional: bigint }])[0];
+    expect(p.payFixed && p.linkLoan && p.autoRoll).toBe(true);
+    expect(p.recipient.toLowerCase()).toBe(WALLET);
+    expect(p.notional).toBe(100_000_000_000n);
+  });
+
+  it("says plainly when a contract is not deployed", async () => {
+    const b = new Annum({ engineUrl: "http://engine.test/api", fetch: fetchFn, client: chain as never, contracts: { swaps: null } });
+    await expect(b.prepareSettle(1n)).rejects.toThrow(/not deployed/);
+  });
+
+  it("builds pool ids from days or seconds alike", () => {
+    expect(a.poolId(("0x" + "11".repeat(32)) as `0x${string}`, "borrow", 30)).toBe(a.poolId(("0x" + "11".repeat(32)) as `0x${string}`, "borrow", 30n * 86_400n));
+  });
+});

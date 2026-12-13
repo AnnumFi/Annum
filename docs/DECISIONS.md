@@ -202,3 +202,18 @@ Choices made while building Annum, and why. Newest at the bottom of each section
 - **The security review, invariants and Slither results** are in SECURITY_REVIEW.md. The deploy script deploys,
   configures and hands every contract to the timelock in one run, leaves the deployer with no role, and writes the
   address file the engine reads; a fork test runs it end to end and then uses the result.
+
+## Builders
+
+- **The SDK is the one place the arithmetic lives off chain**, written in exact integers step for step like the
+  contracts (shared vectors check Morpho's accrual and cap prices to the unit). It wraps every engine route and builds
+  unsigned transactions; it never signs. `annum-sdk` and `annum-mcp` were free on npm on 13 December 2026; both build
+  and pack cleanly and are not published.
+- **The MCP server takes decimal text** ("250000" USDG, "4.5" percent) and answers with raw units plus readable text,
+  so an agent never has to scale numbers itself. Every `prepare_*` tool protects the user with a rate limit just past
+  the quote (1% of the rate plus 0.1 point) unless one is given, and refuses with a plain sentence when there is no
+  price to protect.
+- **Smoke test on real data (13 December 2026)**: the engine started against the public node with the backfilled
+  database, caught up, and through the MCP server over stdio answered the board (USDe at 4.18% now, 4.19% averaged),
+  a real wallet's 3.4M USDG loan on the USDe market, a lock quote with the real figures and `available: false` before
+  deployment, and a 30 day lookback on the NVDA market (3,480 USDG saved per million by locking then).
