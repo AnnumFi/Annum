@@ -15,6 +15,7 @@ import { lockQuote, capQuote, earnQuote } from "./annum/quotes.js";
 import { AnnumIndexer } from "./annum/indexer.js";
 import { recordCurve, curveOf, curveHistory, lookback, swapView, capView, walletPositions, poolsOf } from "./annum/views.js";
 import { RatePoolsAbi } from "annum-sdk";
+import { recordVaults, vaultView, vaultHistory } from "./annum/vaults.js";
 import { marketParam, walletParam, amountParam, termParam, rateParam, intParam, isId } from "./api/params.js";
 
 export interface Keeper {
@@ -132,6 +133,7 @@ export class Engine {
   async boardOnce() {
     const b = await this.board.refresh();
     if (this.cfg.contracts.pools) await recordCurve(this.db, this.client, this.cfg.contracts, b.at).catch(() => []);
+    if (this.cfg.contracts.vaults.length) await recordVaults(this.db, this.client, this.cfg.contracts, b.at).catch(() => undefined);
     this.lastBoardAt = Math.floor(Date.now() / 1000);
     this.stream.send("board", { at: b.at, block: b.block, rows: b.rows.map((r) => ({ id: r.id, borrowApr: r.borrowApr, supplyApr: r.supplyApr, avgBorrowApr: r.avgBorrowApr, utilization: r.utilization })) });
     return b;
@@ -249,6 +251,22 @@ export class Engine {
       [/^\/api\/positions\/(\d{1,12})$/, (_r, _u, m) => swapView(this.db, this.client, this.cfg.contracts, Number(m[1]))],
       [/^\/api\/caps\/(\d{1,12})$/, (_r, _u, m) => capView(this.db, this.client, this.cfg.contracts, Number(m[1]))],
       [/^\/api\/wallet\/(0x[0-9a-fA-F]{40})\/positions$/, (_r, _u, m) => walletPositions(this.db, m[1]!)],
+      [/^\/api\/vaults$/, async () => {
+        const now = this.board.board?.at ?? Math.floor(Date.now() / 1000);
+        const vs = [];
+        for (const v of this.cfg.contracts.vaults) vs.push(await vaultView(this.db, this.client, this.cfg.contracts, v, now));
+        return { deployed: this.cfg.contracts.vaults.length > 0, vaults: vs };
+      }],
+      [/^\/api\/vaults\/(0x[0-9a-fA-F]{40})$/, (_r, _u, m) => {
+        const v = m[1]!.toLowerCase() as `0x${string}`;
+        if (!this.cfg.contracts.vaults.includes(v)) return undefined;
+        return vaultView(this.db, this.client, this.cfg.contracts, v, this.board.board?.at ?? Math.floor(Date.now() / 1000));
+      }],
+      [/^\/api\/vaults\/(0x[0-9a-fA-F]{40})\/history$/, (_r, u, m) => {
+        const v = m[1]!.toLowerCase();
+        if (!this.cfg.contracts.vaults.includes(v as `0x${string}`)) return undefined;
+        return vaultHistory(this.db, v, Number(u.searchParams.get("from") ?? 0) || 0);
+      }],
       [/^\/api\/keepers$/, () => ({ keepers: this.keeperStatus() })],
       ...this.extraRoutes,
     ];

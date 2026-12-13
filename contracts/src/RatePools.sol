@@ -396,6 +396,14 @@ contract RatePools is AnnumAuth, ReentrancyGuard {
         return Math.mulDiv(shares, uint256(v) + 1, p.shares + VIRTUAL_SHARES);
     }
 
+    /// @notice The shares that are worth at least `assets` now (rounded up).
+    function sharesFor(bytes32 id, uint256 assets) public view returns (uint256) {
+        Pool storage p = _pool(id);
+        int256 v = value(id);
+        if (v <= 0) return type(uint256).max;
+        return Math.mulDiv(assets, p.shares + VIRTUAL_SHARES, uint256(v) + 1, Math.Rounding.Ceil);
+    }
+
     function withdraw(bytes32 id, uint256 shares, address to) external nonReentrant returns (uint256 assets) {
         if (!isVault[msg.sender]) revert NotVault();
         Pool storage p = _pool(id);

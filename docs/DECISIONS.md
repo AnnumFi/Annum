@@ -166,3 +166,16 @@ Choices made while building Annum, and why. Newest at the bottom of each section
 - **The lookback uses the real history**: the borrow index then and now gives exactly what floating cost; the rate a
   lock would have had is Annum's own pool rate then when the engine has it, otherwise the time-averaged rate then (the
   response says which).
+
+## Liquidity
+
+- **Vaults are ERC-4626 on USDG** with a 6-decimal offset (virtual shares), so a donation before the first deposit
+  cannot steal it. A vault spreads its USDG over up to nine pools by target weights the timelock sets (at least 2% stays
+  idle, 10% to start) and earns what its pools earn: swap fees, cap premiums and the pools' side of every swap result,
+  which can be negative. The guardian can pause deposits; withdrawals are never paused by the vault itself.
+- **Liquidity is placed around the current rate by the pool, not by the vault.** Each pool's band is centred on
+  Morpho's time-averaged rate and moves with it every block, so a vault's liquidity never sits at a stale rate and
+  nobody has to move it. `rebalance` only restores the split between pools and the idle buffer; the keeper calls it when
+  the idle buffer is more than 2% of the vault's value off target.
+- **Withdrawals come from idle USDG, then from each pool's free liquidity.** What backs open swaps and caps stays until
+  they end; `maxWithdraw` says how much can leave right now, and the vault data API shows it.

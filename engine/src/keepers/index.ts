@@ -1,10 +1,10 @@
 // Every keeper the engine can run. Each turns itself on only when its key and contract addresses are set:
-//   ANNUM_KEEPER_KEY  the swap desk: poke, settle, liquidate, stop, orders
+//   ANNUM_KEEPER_KEY  the swap desk: poke, settle, liquidate, stop, orders, vault rebalancing
 //   ANNUM_BOT_KEY     the burn keeper (sweeps the splitter, burns through the pot)
 import { USDG } from "annum-sdk";
 import type { Engine } from "../engine.js";
 import { makeSigner } from "./wallet.js";
-import { pokeKeeper, settleKeeper, liquidationKeeper, stopKeeper, ordersKeeper } from "./desk.js";
+import { pokeKeeper, settleKeeper, liquidationKeeper, stopKeeper, ordersKeeper, vaultKeeper } from "./desk.js";
 
 export function installKeepers(engine: Engine): void {
   const c = engine.cfg.contracts;
@@ -14,4 +14,5 @@ export function installKeepers(engine: Engine): void {
   engine.keepers.push(liquidationKeeper(engine.client, k, engine.db, c, (engine.cfg.usdg ?? USDG) as `0x${string}`));
   engine.keepers.push(stopKeeper(engine.client, k, engine.db, c));
   engine.keepers.push(ordersKeeper(engine.client, k, engine.db, c));
+  engine.keepers.push(vaultKeeper(engine.client, k, c, (engine.cfg.usdg ?? USDG) as `0x${string}`));
 }

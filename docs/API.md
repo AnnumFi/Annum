@@ -208,6 +208,35 @@ now realizes) and `lock` (the loan it covers, for a lock).
 
 One cap, with `live: { cap, payoutNow, growth }` while open.
 
+## Liquidity vaults
+
+### `GET /api/vaults`
+
+`{ deployed, vaults: [vault] }`, every vault the engine is configured with.
+
+### `GET /api/vaults/:address`
+
+```json
+{ "vault": "0x...", "name": "Annum Liquidity", "symbol": "aLIQ", "totalAssets": "1003000000000",
+  "totalSupply": "1000000000000000000", "sharePrice": "1003000", "available": "650000000000", "idleBps": 1000,
+  "depositsPaused": false, "pastGrowth": { "week": "...", "month": null }, "risk": { "stressLoss": "41000000000" },
+  "fees": { "week": "...", "month": "..." },
+  "pools": [{ "pool": "0x...", "weightBps": 4000, "share": "...", "assets": "...", "stressLoss": "...",
+              "capacity": "...", "imbalance": "...", "fees7d": "...", "fees30d": "..." }] }
+```
+
+- `sharePrice`: USDG units for one whole share (10^12 share units: USDG's 6 decimals and 6 of offset).
+- `available`: what could be withdrawn right now (idle USDG plus the free part of each pool position).
+- `pastGrowth`: the share price's yearly growth over the last week and month, from the engine's record (null until the
+  record reaches back that far). It is what happened, not a forecast.
+- `risk.stressLoss`: the vault's share of what its pools are sized to lose if the rate moves by each pool's stress move
+  for a full term against their open imbalance, plus cap reserves.
+- `fees`: swap fees and cap premiums the vault's pools collected, times the vault's share of each pool.
+
+### `GET /api/vaults/:address/history?from=`
+
+`{ vault, points: [{ ts, assets, supply, price }] }`, at most one point an hour.
+
 ## Engine
 
 ### `GET /api/health`

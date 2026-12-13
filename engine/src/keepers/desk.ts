@@ -8,7 +8,7 @@
 //   orders    runs limit orders whose rate is reached
 // Every decision about amounts lives in the contracts; the keepers only call them.
 import { maxUint256, type PublicClient } from "viem";
-import { AnnumSwapsAbi, AnnumCapsAbi, AnnumOrdersAbi, RateOracleAbi, Erc20Abi } from "annum-sdk";
+import { AnnumSwapsAbi, AnnumCapsAbi, AnnumOrdersAbi, RateOracleAbi, AnnumVaultAbi, Erc20Abi } from "annum-sdk";
 import type { Keeper } from "../engine.js";
 import type { DB } from "../db.js";
 import type { Contracts } from "../config.js";
@@ -182,6 +182,31 @@ export function ordersKeeper(pub: Pub, signer: Signer | null, db: DB, c: Contrac
         }
       }
       return { detail: out.join("; ") || `${ids.length} open, none at its limit` };
+    },
+  };
+}
+
+/** Rebalances each vault when its idle USDG is more than 2% of its value away from the idle target. */
+export function vaultKeeper(pub: Pub, signer: Signer | null, c: Contracts, usdg: `0x${string}`, everyMs = 30 * 60_000): Keeper {
+  return {
+    name: "vaults",
+    everyMs,
+    on: !!signer && c.vaults.length > 0,
+    async run() {
+      const out: string[] = [];
+      for (const v of c.vaults) {
+        const [total, idleBps, idle] = (await pub.multicall({ contracts: [{ address: v, abi: AnnumVaultAbi, functionName: "totalAssets" }, { address: v, abi: AnnumVaultAbi, functionName: "idleBps" }, { address: usdg, abi: Erc20Abi, functionName: "balanceOf", args: [v] }] as never, allowFailure: false })) as [bigint, number, bigint];
+        const want = (total * BigInt(idleBps)) / 10_000n;
+        const off = idle > want ? idle - want : want - idle;
+        if (total === 0n || off * 50n < total) continue;
+        try {
+          const r = await signer!.send(v, AnnumVaultAbi as never, "rebalance");
+          out.push(`${v.slice(0, 10)} ${r!.hash}`);
+        } catch (e) {
+          out.push(`${v.slice(0, 10)}: ${short(e)}`);
+        }
+      }
+      return { detail: out.join("; ") || "vaults on target" };
     },
   };
 }
