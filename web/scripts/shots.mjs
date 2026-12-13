@@ -1,8 +1,8 @@
-// The site's screenshots, headless (never a window on screen): node scripts/shots.mjs <origin> <outDir> [x1]
+// The site's screenshots, headless (never a window on screen): node scripts/shots.mjs <origin> <outDir> [x1] [resume]
 // Real viewport sizes: desktop 1440 x 900 and phone 390 x 844, at two device pixels per pixel. Every page in the
 // night edition on both, and the homepage, the lock page and practice mode in the day edition too. One Chrome,
 // one page at a time.
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { launch, open, evaluate } from "../test/cdp.mjs";
 
 const [origin, out, ...flags] = process.argv.slice(2);
@@ -65,33 +65,63 @@ const EXTRA = [
   ["01g-home-builders", "/", { to: "builders" }],
   ["01h-home-token", "/", { to: "token" }],
   ["02b-markets-board", "/markets", { to: "board" }],
-  ["14b-practice-positions", "/practice", { to: "practice-open-list" }],
+  ["14b-practice-positions", "/practice", { act: practise, clear: true, to: "practice-open-list" }],
   ["18-menu", "/markets", { act: (page) => click(page, ".menu-b") }],
 ];
 const LIGHT = new Set(["01-home", "04-lock", "14-practice", "01c-home-lock", "01e-home-caps", "14b-practice-positions", "18-menu"]);
 
-const chrome = await launch();
+let chrome = await launch();
 const made = [];
+const plain = [];
+const single = [];
 const problems = [];
 try {
   for (const phone of [false, true]) {
     for (const theme of ["dark", "light"]) {
       for (const [name, path, o = {}] of [...PAGES, ...EXTRA]) {
         if (theme === "light" && !LIGHT.has(name)) continue;
-        const page = await open(chrome, origin + path, { phone, theme, scale, before: o.clear ? "try{localStorage.removeItem('annum-practice-v1')}catch(e){}" : "" });
-        if (o.act) await o.act(page);
-        if (o.to) {
-          await toId(page, o.to);
-          await wait(2600);
-        } else await wait(o.act ? 900 : 0);
-        const shot = await page.send("Page.captureScreenshot", { format: "png" });
         const file = `${name}-${phone ? "phone" : "desktop"}-${theme}.png`;
+        if (flags.includes("resume") && existsSync(`${out}/${file}`)) {
+          made.push(file);
+          continue;
+        }
+        // Headless Chrome cannot always composite the homepage's tiled film grain over its photographs at two device
+        // pixels per pixel: the capture never returns (a real browser is unaffected). A view that does not come back
+        // is taken again with the grain tile left out, in a fresh Chrome, and listed at the end.
+        const clear = o.clear ? "try{localStorage.removeItem('annum-practice-v1')}catch(e){}" : "";
+        const noGrain = `document.addEventListener('DOMContentLoaded',function(){var s=document.createElement('style');s.textContent=':root,.hero,.ch,.caps{--grain:none!important}';document.head.appendChild(s)});`;
+        const take = async (extra, dpr = scale) => {
+          const page = await open(chrome, origin + path, { phone, theme, scale: dpr, before: clear + extra });
+          if (o.act) await o.act(page);
+          if (o.to) {
+            await toId(page, o.to);
+            await wait(2600);
+          } else await wait(o.act ? 900 : 0);
+          const shot = await Promise.race([page.send("Page.captureScreenshot", { format: "png" }), wait(20_000).then(() => null)]);
+          if (!shot) return null;
+          const w = JSON.parse(await evaluate(page, `JSON.stringify({ w: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth })`));
+          if (w.w > w.cw) problems.push(`${file}: wider than the screen (${w.w} > ${w.cw})`);
+          for (const l of new Set(page.logs)) problems.push(`${file}: ${l}`);
+          await page.done();
+          return shot;
+        };
+        let shot = await take("");
+        if (!shot) {
+          await chrome.close();
+          chrome = await launch();
+          shot = await take(noGrain);
+          if (shot) plain.push(file);
+          else {
+            // last resort: the page exactly as it is, at one device pixel per pixel
+            await chrome.close();
+            chrome = await launch();
+            shot = await take("", 1);
+            if (!shot) throw new Error(`${file}: the capture did not return`);
+            single.push(file);
+          }
+        }
         writeFileSync(`${out}/${file}`, Buffer.from(shot.data, ENC));
         made.push(file);
-        const w = JSON.parse(await evaluate(page, `JSON.stringify({ w: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth })`));
-        if (w.w > w.cw) problems.push(`${file}: wider than the screen (${w.w} > ${w.cw})`);
-        for (const l of new Set(page.logs)) problems.push(`${file}: ${l}`);
-        await page.done();
       }
     }
   }
@@ -100,4 +130,6 @@ try {
 }
 console.log(made.sort().join("\n"));
 console.log(`\n${made.length} shots in ${out}`);
+if (single.length) console.log(`\ntaken at one device pixel per pixel (the 2x capture stalls in headless Chrome):\n${single.join("\n")}`);
+if (plain.length) console.log(`\ntaken without the film grain tile (headless capture stalls with it):\n${plain.join("\n")}`);
 console.log(problems.length ? `\nproblems:\n${problems.join("\n")}` : "\nno console errors, no page wider than its screen");

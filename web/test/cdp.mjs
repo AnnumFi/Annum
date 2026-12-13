@@ -9,7 +9,9 @@ export const hasChrome = () => existsSync(CHROME);
 
 export async function launch() {
   const dir = mkdtempSync(join(tmpdir(), "annum-cdp-"));
-  const proc = spawn(CHROME, ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${dir}`, "--no-first-run", "--no-default-browser-check", "--disable-gpu", "--mute-audio", "--hide-scrollbars", "about:blank"], { stdio: "ignore" });
+  // CDP_GPU=1 lets headless Chrome use the graphics card: the large 2x screenshots need it
+  const gpu = process.env.CDP_GPU === "1" ? [] : ["--disable-gpu"];
+  const proc = spawn(CHROME, ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${dir}`, "--no-first-run", "--no-default-browser-check", ...gpu, "--mute-audio", "--hide-scrollbars", "about:blank"], { stdio: "ignore" });
   let port = 0;
   for (let i = 0; i < 200 && !port; i++) {
     await new Promise((r) => setTimeout(r, 50));

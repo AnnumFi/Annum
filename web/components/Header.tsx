@@ -7,7 +7,7 @@ import { GitHub, HalfDisc, Mark, XLogo } from "./Icons";
 
 const on = (path: string, href: string) => path === href || path.startsWith(href + "/");
 
-/** The full-width header: wordmark top left, section nav, GitHub and X, Buy, the edition toggle and the menu. */
+/** The full-width header: wordmark top left, section nav, the menu, GitHub and X, the edition toggle, and Buy last. */
 export function Header() {
   const path = usePathname();
   const [solid, setSolid] = useState(false);
@@ -71,13 +71,13 @@ export function Header() {
               <Link key={n.href} href={n.href} className={on(path, n.href) ? "on" : undefined} aria-current={on(path, n.href) ? "page" : undefined}>{n.label}</Link>
             ))}
           </nav>
-          <a className="ic" href={SITE.github} aria-label="GitHub"><GitHub /></a>
-          <a className="ic" href={SITE.x} aria-label="X"><XLogo /></a>
-          <Link className="buy" href="/token">Buy</Link>
-          <button className="ic" id="theme-toggle" onClick={toggleTheme} aria-label="Switch between the night and day edition"><HalfDisc /></button>
           <button className="ic menu-b" onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-controls="menu" aria-label={open ? "Close the menu" : "Open the menu"}>
             <svg viewBox="0 0 24 24" aria-hidden="true">{open ? <path d="M5.3 4.2 12 10.9l6.7-6.7 1.1 1.1L13.1 12l6.7 6.7-1.1 1.1L12 13.1l-6.7 6.7-1.1-1.1L10.9 12 4.2 5.3Z" /> : <path d="M3 6.2h18v1.5H3Zm0 5.05h18v1.5H3Zm0 5.05h18v1.5H3Z" />}</svg>
           </button>
+          <a className="ic" href={SITE.github} aria-label="GitHub"><GitHub /></a>
+          <a className="ic" href={SITE.x} aria-label="X"><XLogo /></a>
+          <button className="ic" id="theme-toggle" onClick={toggleTheme} aria-label="Switch between the night and day edition"><HalfDisc /></button>
+          <Link className="buy" href="/token">Buy</Link>
         </div>
       </header>
       <div className={`menu${open ? " open" : ""}`} id="menu" hidden={!open}>

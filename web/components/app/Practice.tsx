@@ -149,7 +149,7 @@ export function Practice() {
                       <td className={v && v.result < 0n ? "pos-dn" : "pos-up"}>{v ? signed(v.result) : "Market not on the board"}</td>
                       <td className="hide-s">{at ? duration(p.maturity - at) : "n/a"}</td>
                       <td className="hide-m">{v ? usdg(v.payout) : "n/a"}</td>
-                      <td>{p.kind === "cap" ? <span className="mu">Settles at the end</span> : <button type="button" className="cta" onClick={() => close(p)} disabled={!v}>Close</button>}</td>
+                      <td>{p.kind === "cap" ? <span className="mu hide-s">Settles at the end</span> : <button type="button" className="cta" onClick={() => close(p)} disabled={!v}>Close</button>}</td>
                     </tr>
                   );
                 })}

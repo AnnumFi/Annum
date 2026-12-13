@@ -182,7 +182,12 @@ test("the pages show the engine's real figures", async () => {
   const home = seen((await get("/")).html);
   assert.ok(home.includes("$225.0M"), "the homepage shows what is lent (the board's two markets)");
   assert.ok(home.includes("4.25"), "the homepage shows the largest market's borrow rate");
-  assert.ok(home.includes("137,000,000"), "the homepage shows the block");
+  assert.ok(!home.includes("137,000,000") && !/Lent on Morpho|Annum Folio|Plate I /i.test(home), "the hero's photograph carries no caption, block or side text");
+  const head = (await get("/")).html;
+  const hd = head.slice(head.indexOf("<header"), head.indexOf("</header>"));
+  const order = ['aria-label="GitHub"', 'aria-label="X"', 'id="theme-toggle"', 'class="buy"'].map((k) => hd.indexOf(k));
+  assert.deepEqual(order, [...order].sort((a, b) => a - b), "GitHub, X, the edition toggle, then Buy");
+  assert.ok(hd.lastIndexOf("<a ") === hd.indexOf('<a class="buy"'), "Buy is the last item in the header");
   const board = seen((await get("/markets")).html);
   for (const w of ["TESTA / USDG", "TESTB / USDG", "4.25%", "6.50%", "4.27%", "$225.0M", "518"]) assert.ok(board.includes(w), `the board lacks ${w}`);
   const market = seen((await get(`/markets/${MARKET}`)).html);
