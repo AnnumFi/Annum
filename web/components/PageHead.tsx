@@ -1,9 +1,11 @@
 import type { ReactNode } from "react";
+import { BackLink } from "./BackLink";
 
 /** The head of an app page: the rule with its two labels, the title and the deck. */
 export function PageHead({ kicker, side, title, children }: { kicker: string; side: string; title: ReactNode; children?: ReactNode }) {
   return (
     <header className="ph">
+      <BackLink />
       <div className="ch-top mono"><span>{kicker}</span><span>{side}</span></div>
       <h1>{title}</h1>
       {children}
