@@ -48,3 +48,22 @@ Choices made while building Annum, and why. Newest at the bottom of each section
   values are exact either way; only the time axis is approximate in the backfilled part.
 - **Spans adapt to density:** 100,000 blocks to start, doubled while a range returns under 2,000 logs (up to 500,000),
   halved above 6,000, and split in two whenever the node refuses (over 10,000 results or its time budget).
+
+## The swap engine
+
+- **One swap = one ERC-721 token** (`AnnumPositions`, created by the swaps contract in its constructor so the minter can
+  never be anyone else). Keeping the token in its own contract also keeps AnnumSwaps under the 24 KB code limit; the
+  stock-margin loops and the roll plan live in a linked library (`SwapsExt`) for the same reason.
+- **Both legs run until settlement.** The node prunes old state, so the index at the exact maturity second cannot be
+  read later. Instead a swap's fixed and floating legs both run until it is settled; settlement opens at maturity, the
+  keeper calls it within a minute, and anyone else may. An extra minute adds a minute of both legs at the agreed rate,
+  which is fair to both sides.
+- **Margin rules** (timelock, inside bounds fixed in code): initial margin = notional x (10% a year over the term +
+  0.2%), maintenance = notional x (6% a year over the time left + 0.1%). A 30 day swap on 100,000 USDG needs 1,022 USDG
+  to open. Withdrawals must leave the initial margin for the time left.
+- **Stock tokens as margin**: NVDA and TSLA on their 24/7 Chainlink feeds, SPY on its 24/5 feed. Haircut 30% while the
+  feed is fresh, 50% once it is older than its heartbeat (SPY over a weekend). A feed that does not answer at all counts
+  zero, and its token is never sold in a liquidation (it goes back to the owner). Prices are turned into USDG with the
+  USDG / USD feed when it reads between 0.5 and 2 dollars, else one to one. At most three stock tokens per swap.
+- **Pull payments for third-party actions.** Settle, stop and liquidate credit the owner (`owed`, `owedToken`) instead
+  of pushing tokens, so a wallet that cannot receive (USDG can freeze addresses) never blocks a keeper or liquidator.
