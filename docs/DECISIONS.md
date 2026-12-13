@@ -152,10 +152,23 @@ Choices made while building Annum, and why. Newest at the bottom of each section
 
 ## The rate curve
 
-- **Terms are pools.** 7, 30 and 90 days on each side of each listed market are separate pools with their own
+- **Terms are pools.** 7, 30, 90 and 180 days on each side of each listed market are separate pools with their own
   liquidity, so each term has its own price; together they are the curve. A swap's term is fixed from the moment it
   opens (it matures `term` seconds later), rather than all swaps sharing calendar dates: a borrower can lock at any
   moment for exactly the term they want.
+- **180 days is the longest term, and 365 is not one** (13 December 2026). A loan kept for months can be fixed for half
+  a year in one go, so 180 day pools sit beside 7, 30 and 90 on both sides of every market, with the same rules: margin,
+  the fee and a cap's ceiling are all yearly rates over the term, so at 180 days a swap posts about 5.1% of its notional
+  to open and a cap sets aside 12.3% of its notional, and a pool covers a sixth of the imbalance it would at 30 days on
+  the same liquidity. A full year is not offered, for two reasons. A fixed rate for a whole year on markets that have
+  lent for less than a year is too much risk for the pools to carry: they would be pricing a rate over a span no market
+  here has lived through, and sized for the stress move over a full year a pool would cover half the imbalance of a 180
+  day pool on the same liquidity, so its price would move twice as far on every trade. And the longest term sets how
+  long a clean wind-down takes: if a market ever has to be wound down, new risk stops at once but open swaps run to
+  maturity, so the longest term is how long the pools, the vaults' liquidity behind them and the keepers have to be kept
+  going. `RatePools.MAX_TERM` is 180 days in code, so no pool, and so no swap or cap, can be opened for longer. The
+  rehearsal moves part of the vault onto the 180 day pools through the timelock and runs a 180 day swap to settlement on
+  a local fork (24 of 24 checks).
 - **The expected rate on chain** is each pool's mid, readable by any contract through `AnnumRateFeed`
   (AggregatorV3 shape). It is computed in the block it is read and reverts while there is no price, so it never hands a
   consumer a stale or empty number.

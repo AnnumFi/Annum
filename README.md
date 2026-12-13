@@ -5,8 +5,8 @@ Fixed rates on Robinhood Chain, built on Morpho's USDG lending markets.
 Morpho lends hundreds of millions of USDG on Robinhood Chain at rates that float with every borrow and repayment.
 Annum fixes them:
 
-- **Lock your rate.** A borrower locks the rate of a Morpho loan for 7, 30 or 90 days: a swap that pays a fixed rate
-  and receives Morpho's own borrow rate, sized to the loan and linked to it, renewed automatically if wanted.
+- **Lock your rate.** A borrower locks the rate of a Morpho loan for 7, 30, 90 or 180 days: a swap that pays a fixed
+  rate and receives Morpho's own borrow rate, sized to the loan and linked to it, renewed automatically if wanted.
 - **Earn a fixed rate.** One USDG deposit goes into Morpho and its rate is locked in the same transaction; at the end
   it holds exactly the deposit plus the fixed interest.
 - **Rate caps.** Pay once, and for the term never pay above your number (up to 25 points above it).

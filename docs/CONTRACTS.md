@@ -4,7 +4,7 @@ Solidity 0.8.26, Foundry, in `contracts/src`. Not deployed yet; the deploy scrip
 `contracts/broadcast/mainnet.env`, which the engine reads (`ANNUM_ADDRESSES_FILE`) and serves at `/api/contracts`.
 Units: USDG amounts in raw units (6 decimals); rates per year in WAD (1e18 = 100%); indices start near 1e18; times in
 unix seconds. `market` is a Morpho market id; `pool` is `keccak256(abi.encode(market, side, term))` with side 0 (borrow
-rate) or 1 (supply rate) and term 7, 30 or 90 days in seconds.
+rate) or 1 (supply rate) and term 7, 30, 90 or 180 days in seconds.
 
 ## RateOracle
 
@@ -34,9 +34,9 @@ The other side of every swap and cap, and the price.
   side)`, `grossNotional(market, side)`, `sharesOf(pool, vault)`, `assetsOf(pool, shares)`, `sharesFor(pool, assets)`,
   `feeFor(pool, notional, duration)`, `poolId(market, side, term)`, `poolIds(i)`, `poolCount()`, `info(pool)`.
 - Vaults only: `deposit(pool, assets)`, `withdraw(pool, shares, to)`.
-- Bounds in code: width 0.5% to 20%, stress 5% to 100%, fee rate up to 1% a year, open-interest cap up to 50% of the
-  Morpho market, protocol share of fees up to 20%. Timelock: `createPool`, `setPool`, `setVault`, `setOiCap`,
-  `setProtocolShare`, `setDesks` (once). Guardian: `setActive`.
+- Bounds in code: term 1 to 180 days (`MIN_TERM`, `MAX_TERM`), width 0.5% to 20%, stress 5% to 100%, fee rate up
+  to 1% a year, open-interest cap up to 50% of the Morpho market, protocol share of fees up to 20%. Timelock:
+  `createPool`, `setPool`, `setVault`, `setOiCap`, `setProtocolShare`, `setDesks` (once). Guardian: `setActive`.
 - Events: `PoolCreated`, `PoolSet`, `PoolActive`, `Deposited`, `Withdrawn`, `Booked`, `Collected`, `Paid` (with any
   shortfall), `CapReserved`, `CapReleased`.
 
