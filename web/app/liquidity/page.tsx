@@ -5,16 +5,15 @@ import { VaultDesk } from "@/components/app/VaultDesk";
 import { getVaults } from "@/lib/data";
 import { compact, fixed, pct, shortAddr, usdg } from "@/lib/format";
 
-export const metadata = { title: "Liquidity", description: "Liquidity vaults stand behind Annum's rate pools on Robinhood Chain: USDG spread across the 7, 30, 90 and 180 day pools, taking fees, cap premiums and the pools' side of every swap." };
+export const metadata = { title: "Liquidity", description: "Liquidity vaults stand behind Annum's rate pools on Robinhood Chain: one vault per market, its USDG spread across that market's 7, 30, 90 and 180 day pools, taking fees, cap premiums and the pools' side of every swap." };
 
 export default async function Liquidity() {
   const { deployed, vaults } = await getVaults();
-  const first = vaults[0] ?? null;
   return (
     <main id="main" className="pg">
       <div className="pg-in">
         <PageHead kicker="Liquidity" side="Vaults" title={<>Stand behind <em>the fixed rate.</em></>}>
-          <p className="deck">Every lock, fixed deposit and cap needs someone on the other side. A vault is that side: USDG spread across the rate pools, taking what the pools take, losses included.</p>
+          <p className="deck">Every lock, fixed deposit and cap needs someone on the other side. A vault is that side. Each market has its own, its USDG spread across the market&apos;s pools for every term, taking what the pools take, losses included.</p>
         </PageHead>
 
         <section className="sec rv">
@@ -48,7 +47,7 @@ export default async function Liquidity() {
           </Boundary>
         </section>
 
-        <Boundary label="The deposit desk"><VaultDesk vault={first?.vault ?? null} /></Boundary>
+        <Boundary label="The deposit desk"><VaultDesk vaults={vaults.map((v) => ({ vault: v.vault, name: v.name }))} /></Boundary>
 
         <section className="sec rv">
           <SecHead title="What a depositor should know" side="The mechanics" />
@@ -56,6 +55,7 @@ export default async function Liquidity() {
             <li><b>It can lose.</b>A vault takes the pools&apos; side of every swap. If rates move against the pools&apos; open positions, the share price falls.</li>
             <li><b>The pool places it.</b>Each pool keeps its liquidity in a band around Morpho&apos;s 6 hour average and moves it every block. Nobody has to steer it.</li>
             <li><b>Withdrawals wait for what is free.</b>USDG leaves from the idle part first, then from each pool&apos;s free liquidity. What backs open swaps and caps stays until they end.</li>
+            <li><b>Every term from the first deposit.</b>Each market&apos;s vault starts spread across its eight pools: 7, 30, 90 and 180 days on the borrow and the supply side, with 10% kept idle. A loss on one market stays with that market&apos;s vault.</li>
             <li><b>Rules change slowly.</b>The split between pools is set through a 48 hour timelock. The guardian can pause deposits, never withdrawals.</li>
           </ol>
           <p className="tbl-n">The pools a vault feeds are listed on the <Link className="lnk" href="/curve">curve page</Link>. The full rules are on the <Link className="lnk" href="/legal/risk">risk page</Link>.</p>

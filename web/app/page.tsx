@@ -196,8 +196,8 @@ export default async function Home() {
               </div>
               <div className="vault">
                 <h3>Vaults behind the pools.</h3>
-                <div className="tick"><span>4<small>Terms served</small></span><span>9<small>Pools at most</small></span><span>10%<small>Kept idle</small></span></div>
-                <p>One deposit spreads across the 7, 30, 90 and 180 day pools. Every fixed rate is quoted against that liquidity. Vaults open with the contracts.</p>
+                <div className="tick"><span>4<small>Terms served</small></span><span>8<small>Pools a vault</small></span><span>10%<small>Kept idle</small></span></div>
+                <p>Each market has its own vault. One deposit spreads across that market&apos;s 7, 30, 90 and 180 day pools from the start, so every term has a price. Vaults open with the contracts.</p>
               </div>
             </div>
           </section>

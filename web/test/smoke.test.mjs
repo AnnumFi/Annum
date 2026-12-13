@@ -216,7 +216,8 @@ test("every term picker and every list of terms has 7, 30, 90 and 180 days, and 
   assert.deepEqual(pick("term-opt"), TERMS, "the homepage sentence offers every term");
   assert.deepEqual(pick("earn-opt"), TERMS, "the homepage ledger offers every term");
   for (const d of TERMS) assert.ok(text.includes(`Past ${d} days`), `the homepage's Fig. 6 lacks the past ${d} days`);
-  assert.ok(text.includes("over the last 7, 30, 90 and 180 days") && text.includes("4 Terms served") && text.includes("7, 30, 90 and 180 day pools"), "the homepage's figures name four terms");
+  assert.ok(text.includes("over the last 7, 30, 90 and 180 days") && text.includes("4 Terms served") && text.includes("7, 30, 90 and 180 day pools") && text.includes("8 Pools a vault") && text.includes("Each market has its own vault"), "the homepage's figures name four terms and a vault per market");
+  assert.ok(seen((await get("/liquidity")).html).includes("Each market's vault starts spread across its eight pools: 7, 30, 90 and 180 days"), "the liquidity page says every term has liquidity from the first deposit");
   assert.ok(seen((await get("/curve")).html).includes("7, 30, 90 and 180 days"), "the curve page names four terms");
   assert.ok(seen((await get(`/markets/${MARKET}`)).html).includes("7, 30, 90 and 180 days"), "the market page names four terms");
   assert.match((await get("/")).html, /<meta name="description" content="[^"]*7, 30, 90 or 180 days/, "the site's description");
