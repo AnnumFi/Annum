@@ -1,0 +1,99 @@
+"use client";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useEffect, useState } from "react";
+import { GROUPS, NAV, SITE } from "@/lib/site";
+import { GitHub, HalfDisc, Mark, XLogo } from "./Icons";
+
+const on = (path: string, href: string) => path === href || path.startsWith(href + "/");
+
+/** The full-width header: wordmark top left, section nav, GitHub and X, Buy, the edition toggle and the menu. */
+export function Header() {
+  const path = usePathname();
+  const [solid, setSolid] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [seen, setSeen] = useState(path);
+
+  // the menu closes whenever the page changes
+  if (seen !== path) {
+    setSeen(path);
+    setOpen(false);
+  }
+
+  useEffect(() => {
+    let tick = false;
+    const read = () => {
+      tick = false;
+      // over the homepage's photograph the header stays clear until the picture has scrolled by
+      const hero = document.querySelector(".hero");
+      const line = hero ? (window.innerWidth <= 820 ? 40 : window.innerHeight * 0.72) : 12;
+      setSolid(window.scrollY > line);
+    };
+    const onScroll = () => {
+      if (!tick) {
+        tick = true;
+        requestAnimationFrame(read);
+      }
+    };
+    read();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, [path]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open]);
+
+  const toggleTheme = () => {
+    const root = document.documentElement;
+    const t = root.getAttribute("data-theme") === "dark" ? "light" : "dark";
+    root.setAttribute("data-theme", t);
+    try {
+      localStorage.setItem("annum-theme", t);
+    } catch {}
+  };
+
+  return (
+    <>
+      <header className={`hd${solid || open ? " solid" : ""}`} id="hd">
+        <Link className="brand" href="/" aria-label="Annum home">
+          <Mark id="logo-mark" />
+          <span>Annum</span>
+        </Link>
+        <div className="hd-r">
+          <nav className="nav" aria-label="Primary">
+            {NAV.map((n) => (
+              <Link key={n.href} href={n.href} className={on(path, n.href) ? "on" : undefined} aria-current={on(path, n.href) ? "page" : undefined}>{n.label}</Link>
+            ))}
+          </nav>
+          <a className="ic" href={SITE.github} aria-label="GitHub"><GitHub /></a>
+          <a className="ic" href={SITE.x} aria-label="X"><XLogo /></a>
+          <Link className="buy" href="/token">Buy</Link>
+          <button className="ic" id="theme-toggle" onClick={toggleTheme} aria-label="Switch between the night and day edition"><HalfDisc /></button>
+          <button className="ic menu-b" onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-controls="menu" aria-label={open ? "Close the menu" : "Open the menu"}>
+            <svg viewBox="0 0 24 24" aria-hidden="true">{open ? <path d="M5.3 4.2 12 10.9l6.7-6.7 1.1 1.1L13.1 12l6.7 6.7-1.1 1.1L12 13.1l-6.7 6.7-1.1-1.1L10.9 12 4.2 5.3Z" /> : <path d="M3 6.2h18v1.5H3Zm0 5.05h18v1.5H3Zm0 5.05h18v1.5H3Z" />}</svg>
+          </button>
+        </div>
+      </header>
+      <div className={`menu${open ? " open" : ""}`} id="menu" hidden={!open}>
+        <nav className="menu-in" aria-label="All pages">
+          {GROUPS.map((g) => (
+            <div key={g.title}>
+              <span className="mono">{g.title}</span>
+              <ul>
+                {g.links.map((l) => (
+                  <li key={l.href}><Link href={l.href} className={on(path, l.href) ? "on" : undefined} onClick={() => setOpen(false)}>{l.label}</Link></li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </nav>
+      </div>
+    </>
+  );
+}
