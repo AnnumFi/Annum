@@ -39,18 +39,20 @@ contract SwapsForkTest is Deployed {
 
     function test_bothDirectionsAndTheOpenInterestCap() public {
         if (!_deploy()) return;
+        // the NVDA market lends about 216,000 USDG: 10% of it is the cap (checked first: Morpho's NVDA price oracle
+        // refuses stale prices, so far in a warped future the breaker would rightly call that market paused)
+        uint256 cap = pools.marketCap(RH.MKT_NVDA, 0);
+        assertLt(cap, 100_000e6);
+        vm.expectRevert();
+        this.openExt(alice, nvdaPool, true, cap + 1_000e6);
+        this.openExt(alice, nvdaPool, true, cap / 2);
         uint256 a = _open(alice, borrowPool, true, 300_000e6, 8_000e6);
         uint256 b = _open(bob, borrowPool, false, 250_000e6, 8_000e6);
         _wait(10 days);
         int256 sum = swaps.result(a) + swaps.result(b);
         assertLe(pools.openResult(borrowPool) + sum, 0, "the pool never counts more than it will be paid");
         assertGe(pools.openResult(borrowPool) + sum, -16);
-        // the NVDA market lends about 216,000 USDG: 10% of it is the cap
-        uint256 cap = pools.marketCap(RH.MKT_NVDA, 0);
-        assertLt(cap, 100_000e6);
-        vm.expectRevert();
-        this.openExt(alice, nvdaPool, true, cap + 1_000e6);
-        this.openExt(alice, nvdaPool, true, cap / 2);
+        assertEq(oracle.status(RH.MKT_NVDA), 5, "ten days on, the NVDA market's own price oracle is stale: no new risk");
     }
 
     function openExt(address who, bytes32 pool, bool pay, uint256 n) external {

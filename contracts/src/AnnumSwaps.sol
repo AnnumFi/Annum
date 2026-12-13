@@ -292,7 +292,6 @@ contract AnnumSwaps is AnnumAuth, ReentrancyGuard {
     ///         auction that is healthy again leaves the auction.
     function addMargin(uint256 id, address token, uint256 amount) external nonReentrant {
         Position storage p = _live(id);
-        IERC20(token).safeTransferFrom(msg.sender, address(this), amount);
         uint256 held;
         if (token == address(usdg)) {
             held = p.margin += amount;
@@ -304,6 +303,7 @@ contract AnnumSwaps is AnnumAuth, ReentrancyGuard {
             }
             held = collateral[id][token] += amount;
         }
+        IERC20(token).safeTransferFrom(msg.sender, address(this), amount);
         emit MarginChanged(id, token, int256(amount), held);
         _maybeCancel(id, p);
     }

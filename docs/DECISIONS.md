@@ -196,3 +196,9 @@ Choices made while building Annum, and why. Newest at the bottom of each section
   is what runs. The guardian (a separate wallet) can only make things safer at once: halt a market, stop a pool taking
   trades, pause a margin token or a vault's deposits; it can lift its own halts.
 - **AnnumOrders, AnnumRateFeed and AnnumLens have no owner at all.**
+- **Stock-collateral Morpho markets pause themselves when their price is stale**, because their Morpho oracles refuse
+  stale stock prices (a fork test ten days ahead shows it). The breaker reads that as "in effect paused" and takes no new
+  risk there until the price is fresh again; existing swaps keep running and can always be closed.
+- **The security review, invariants and Slither results** are in SECURITY_REVIEW.md. The deploy script deploys,
+  configures and hands every contract to the timelock in one run, leaves the deployer with no role, and writes the
+  address file the engine reads; a fork test runs it end to end and then uses the result.

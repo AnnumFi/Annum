@@ -17,6 +17,7 @@ remappings = [
   "v4-core/=lib/v4-periphery/lib/v4-core/src/",
   "@uniswap/v4-core/=lib/v4-periphery/lib/v4-core/",
   "@openzeppelin/=lib/v4-periphery/lib/v4-core/lib/openzeppelin-contracts/",
+  "solmate/=lib/v4-periphery/lib/v4-core/lib/solmate/",
 ]
 gas_limit = "3000000000"
 
