@@ -173,7 +173,7 @@ export default async function Home() {
             </div>
 
             <Boundary label="The four terms">
-              <div className="curve3 rv">
+              <div className="curve3 rv" id="past-terms">
                 {TERM_DAYS.map((d, i) => (
                   <div key={d}>
                     <span className="mono mute">{looks[i]?.partial ? `Past ${looks[i]!.coveredDays} days` : `Past ${d} days`}</span>

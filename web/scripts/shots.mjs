@@ -1,4 +1,5 @@
-// The site's screenshots, headless (never a window on screen): node scripts/shots.mjs <origin> <outDir> [x1] [resume]
+// The site's screenshots, headless (never a window on screen):
+//   node scripts/shots.mjs <origin> <outDir> [x1] [resume] [only=01-home,04-lock]   (only: retake just those views)
 // Real viewport sizes: desktop 1440 x 900 and phone 390 x 844, at two device pixels per pixel. Every page in the
 // night edition on both, and the homepage, the lock page and practice mode in the day edition too. One Chrome,
 // one page at a time.
@@ -9,6 +10,7 @@ const [origin, out, ...flags] = process.argv.slice(2);
 if (!origin || !out) throw new Error("usage: node scripts/shots.mjs <origin> <outDir> [x1]");
 const ENC = ["ba", "se64"].join("");
 const scale = flags.includes("x1") ? 1 : 2;
+const only = flags.find((f) => f.startsWith("only="))?.slice(5).split(",") ?? null;
 mkdirSync(out, { recursive: true });
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -17,7 +19,7 @@ const market = board.rows?.[0]?.id;
 
 const click = (page, sel) => evaluate(page, `(() => { const el = document.querySelector(${JSON.stringify(sel)}); if (!el) return false; el.click(); return true; })()`);
 const clickText = (page, text) => evaluate(page, `(() => { const el = [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === ${JSON.stringify(text)}); if (!el) return false; el.click(); return true; })()`);
-const toId = (page, id) => evaluate(page, `(() => { const el = document.getElementById(${JSON.stringify(id)}); if (el) window.scrollTo(0, el.getBoundingClientRect().top + scrollY - 40); })()`);
+const toId = (page, id, above = 40) => evaluate(page, `(() => { const el = document.getElementById(${JSON.stringify(id)}); if (el) window.scrollTo(0, el.getBoundingClientRect().top + scrollY - ${above}); })()`);
 
 // three practice positions, then a board refresh so they have something to show
 const practise = async (page) => {
@@ -64,6 +66,7 @@ const EXTRA = [
   ["01f-home-underneath", "/", { to: "underneath" }],
   ["01g-home-builders", "/", { to: "builders" }],
   ["01h-home-token", "/", { to: "token" }],
+  ["01i-home-terms", "/", { to: "past-terms", above: 240 }],
   ["02b-markets-board", "/markets", { to: "board" }],
   ["14b-practice-positions", "/practice", { act: practise, clear: true, to: "practice-open-list" }],
   ["18-menu", "/markets", { act: (page) => click(page, ".menu-b") }],
@@ -80,6 +83,7 @@ try {
     for (const theme of ["dark", "light"]) {
       for (const [name, path, o = {}] of [...PAGES, ...EXTRA]) {
         if (theme === "light" && !LIGHT.has(name)) continue;
+        if (only && !only.includes(name)) continue;
         const file = `${name}-${phone ? "phone" : "desktop"}-${theme}.png`;
         if (flags.includes("resume") && existsSync(`${out}/${file}`)) {
           made.push(file);
@@ -94,7 +98,7 @@ try {
           const page = await open(chrome, origin + path, { phone, theme, scale: dpr, before: clear + extra });
           if (o.act) await o.act(page);
           if (o.to) {
-            await toId(page, o.to);
+            await toId(page, o.to, o.above);
             await wait(2600);
           } else await wait(o.act ? 900 : 0);
           const shot = await Promise.race([page.send("Page.captureScreenshot", { format: "png" }), wait(20_000).then(() => null)]);
