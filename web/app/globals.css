@@ -960,5 +960,5 @@ input,select,textarea{font:inherit;color:inherit}
   .col{padding-bottom:44px}
 }
 
-/* Light edition: the day photo is dark glass under the menu, so a soft paper wash keeps the header readable until it turns solid */
-[data-theme="light"] .hd:not(.solid){background:linear-gradient(rgba(240,241,240,.92),rgba(240,241,240,.72) 70%,rgba(240,241,240,0))}
+/* Light edition: the top of the day photo fades into the page under the menu, as the night photo does, so the header stays part of the page and the menu reads over the glass */
+[data-theme="light"] .hero .photo::before{opacity:.94;height:190px}
