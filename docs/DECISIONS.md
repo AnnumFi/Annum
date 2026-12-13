@@ -26,3 +26,13 @@ Choices made while building Annum, and why. Newest at the bottom of each section
   markets). Every floating leg is floored at zero for this reason.
 - **Spot rate** = the rate model's answer for the accrued state (elapsed time zero): the rate at this moment, using the
   rate-at-target Morpho stored at its last update. Rates are quoted per year, simple, 365 days (APR).
+- **Annum prices against a time-averaged rate, not the spot rate.** The average is the growth of the index since the
+  newest observation at least 6 hours old, as a simple yearly rate. A borrow that lifts the rate for one block adds
+  almost nothing (two seconds at 200% moves a 5% average by under 0.02 points); a rate that stays up moves it in
+  proportion to the time it stays. The window is set by the timelock between 1 hour and 7 days.
+- **Observations need no keeper.** RateOracle keeps 96 observations a market, written by `poke` at most every
+  window / 48. Every Annum contract pokes on use and the keeper pokes, but if nobody does, the average just covers a
+  longer stretch (still the real growth of the index). An average covering less than a quarter of the window is "not
+  ready" and nothing is quoted on it, which is the case for the first 90 minutes after a market is listed.
+- **The average reads compounded growth as simple interest,** like the floating leg does, so the two agree. Over a long
+  stretch with no poke it reads slightly above the per-second rate (by about rate times span over two).

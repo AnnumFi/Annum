@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.26;
 
+import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
 import {AnnumAuth} from "./governance/AnnumAuth.sol";
 import {MorphoMath} from "./libraries/MorphoMath.sol";
 import {IMorpho, IIrm, MarketParams, Market} from "./interfaces/IMorpho.sol";
@@ -9,7 +10,13 @@ import {IMorpho, IIrm, MarketParams, Market} from "./interfaces/IMorpho.sol";
 /// @notice Morpho's real USDG rates, read from Morpho's own state. For every listed Morpho market it gives:
 ///         - the borrow index and the supply index now (the price of one Morpho share, interest accrued to this
 ///           block), which every Annum swap settles against: the floating leg is the change of an index;
-///         - the spot rates: what borrowers pay and lenders earn per year at this moment.
+///         - the spot rates: what borrowers pay and lenders earn per year at this moment;
+///         - the time-averaged rate: what the index actually grew by over the last `window` (6 hours to start), as a
+///           yearly rate. This is the rate Annum prices against. One large borrow lifts the spot rate at once but adds
+///           to the average only for as long as it is held and paid for, so a spike for a block moves it by nothing.
+///         Observations of both indices are kept in a ring of 96, written by `poke` at most once per window / 48.
+///         Every Annum contract pokes when it is used and the keeper pokes too, but nothing depends on it: with no
+///         poke the average simply covers a longer stretch.
 ///         The timelock lists a market (only one that lends USDG, with a rate model Morpho enabled); the guardian can
 ///         halt one at once.
 contract RateOracle is AnnumAuth {
@@ -19,18 +26,36 @@ contract RateOracle is AnnumAuth {
     IMorpho public immutable morpho;
     address public immutable usdg;
 
+    uint256 public constant OBS = 96;
+    uint32 public constant MIN_WINDOW = 1 hours;
+    uint32 public constant MAX_WINDOW = 7 days;
+
     struct Info {
         bool listed;
         bool halted;
+        uint16 head; // the next slot to write
+        uint16 count;
         MarketParams params;
     }
 
+    /// @dev 40 + 104 + 104 bits: an index stays far below 2^104 (it starts near 1e18).
+    struct Obs {
+        uint40 t;
+        uint104 borrowIndex;
+        uint104 supplyIndex;
+    }
+
     mapping(bytes32 id => Info) internal _info;
+    mapping(bytes32 id => Obs[OBS]) internal _obs;
     bytes32[] public markets;
+    /// @notice The span the time-averaged rate covers.
+    uint32 public window = 6 hours;
 
     event Listed(bytes32 indexed id, address collateral, uint256 lltv);
     event Delisted(bytes32 indexed id);
     event Halted(bytes32 indexed id, bool halted);
+    event WindowSet(uint32 window);
+    event Observed(bytes32 indexed id, uint256 borrowIndex, uint256 supplyIndex);
 
     error NotUsdg(address loanToken);
     error NotCreated(bytes32 id);
@@ -38,6 +63,7 @@ contract RateOracle is AnnumAuth {
     error IrmNotEnabled(address irm);
     error NotListed(bytes32 id);
     error BadSide();
+    error BadWindow();
 
     constructor(address owner_, address guardian_, IMorpho morpho_, address usdg_) AnnumAuth(owner_, guardian_) {
         if (address(morpho_) == address(0) || usdg_ == address(0)) revert ZeroAddress();
@@ -127,5 +153,95 @@ contract RateOracle is AnnumAuth {
         supplied = m.totalSupplyAssets;
     }
 
-    function _onList(bytes32 id) internal virtual {}
+    // ---------- the time-averaged rate ----------
+
+    function setWindow(uint32 w) external onlyOwner {
+        if (w < MIN_WINDOW || w > MAX_WINDOW) revert BadWindow();
+        window = w;
+        emit WindowSet(w);
+    }
+
+    /// @notice Writes an observation of both indices when the last one is at least window / 48 old. Never reverts for
+    ///         a listed market whose rate model fails (it just writes nothing), so callers can always poke.
+    function poke(bytes32 id) public returns (bool written) {
+        Info storage i = _info[id];
+        if (!i.listed) return false;
+        if (i.count > 0 && block.timestamp - _obs[id][(i.head + OBS - 1) % OBS].t < window / 48) return false;
+        (bool ok, Market memory m) = _tryNow(id);
+        if (!ok) return false;
+        _write(id, MorphoMath.borrowIndex(m), MorphoMath.supplyIndex(m));
+        return true;
+    }
+
+    /// @notice The yearly rate one side's index grew at since the newest observation at least `window` old (or the
+    ///         oldest one kept, when none is that old), the time it covers, and whether it covers at least a quarter of
+    ///         the window (`ready`; Annum quotes nothing on an average that is not ready). Zero when the index fell.
+    function twar(bytes32 id, uint8 side) public view returns (uint256 apr, uint256 span, bool ready) {
+        if (side > SUPPLY) revert BadSide();
+        Info storage i = _info[id];
+        if (i.count == 0) return (0, 0, false);
+        Obs memory o = _observationBefore(id, i, block.timestamp - window);
+        span = block.timestamp - o.t;
+        ready = span >= window / 4;
+        if (span == 0) return (0, 0, false);
+        uint256 then_ = side == BORROW ? o.borrowIndex : o.supplyIndex;
+        uint256 now_ = index(id, side);
+        if (now_ <= then_) return (0, span, ready);
+        apr = Math.mulDiv(now_ - then_, MorphoMath.WAD * MorphoMath.YEAR, then_ * span);
+    }
+
+    function observation(bytes32 id, uint256 k) external view returns (Obs memory) {
+        Info storage i = _info[id];
+        return _obs[id][(i.head + OBS - i.count + k) % OBS];
+    }
+
+    function observationCount(bytes32 id) external view returns (uint256) {
+        return _info[id].count;
+    }
+
+    /// @dev The newest observation with t <= target, by binary search over the ring (oldest to newest); the oldest
+    ///      when none is that old.
+    function _observationBefore(bytes32 id, Info storage i, uint256 target) internal view returns (Obs memory) {
+        uint256 start = (i.head + OBS - i.count) % OBS;
+        Obs memory first = _obs[id][start];
+        if (first.t > target) return first;
+        uint256 lo = 0;
+        uint256 hi = i.count - 1;
+        while (lo < hi) {
+            uint256 mid = (lo + hi + 1) / 2;
+            if (_obs[id][(start + mid) % OBS].t <= target) lo = mid;
+            else hi = mid - 1;
+        }
+        return _obs[id][(start + lo) % OBS];
+    }
+
+    function _write(bytes32 id, uint256 b, uint256 s) internal {
+        Info storage i = _info[id];
+        _obs[id][i.head] = Obs(uint40(block.timestamp), uint104(b), uint104(s));
+        i.head = uint16((i.head + 1) % OBS);
+        if (i.count < OBS) i.count += 1;
+        emit Observed(id, b, s);
+    }
+
+    /// @dev Morpho's state now, or ok = false when the rate model reverts.
+    function _tryNow(bytes32 id) internal view returns (bool ok, Market memory m) {
+        MarketParams memory p = _info[id].params;
+        m = morpho.market(id);
+        uint256 rate;
+        if (block.timestamp != m.lastUpdate && m.totalBorrowAssets != 0) {
+            try IIrm(p.irm).borrowRateView(p, m) returns (uint256 r) {
+                rate = r;
+            } catch {
+                return (false, m);
+            }
+        }
+        return (true, MorphoMath.accrue(m, p, rate));
+    }
+
+    function _onList(bytes32 id) internal {
+        Info storage i = _info[id];
+        if (i.count > 0 && block.timestamp - _obs[id][(i.head + OBS - 1) % OBS].t < window / 48) return;
+        (uint256 b, uint256 s) = indices(id);
+        _write(id, b, s);
+    }
 }
