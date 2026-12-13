@@ -70,3 +70,33 @@ describe("market discovery", () => {
     expect(s!.utilization).toBe(6n * 10n ** 17n);
   });
 });
+
+describe("node limits", () => {
+  it("waits out a rate limit instead of splitting the range", async () => {
+    const { getLogsSplit } = await import("../src/chain/client.js");
+    let calls = 0;
+    const spans: bigint[] = [];
+    const out = await getLogsSplit(async (a, b) => {
+      calls++;
+      spans.push(b - a);
+      if (calls < 3) throw new Error("Too Many Requests");
+      return [1, 2, 3];
+    }, 0n, 99_999n, 0, 1);
+    expect(out).toEqual([1, 2, 3]);
+    expect(new Set(spans).size).toBe(1); // the same range every time
+  });
+
+  it("splits on the node's result cap and span refusals", async () => {
+    const { getLogsSplit, isRangeRefusal, isRateLimit } = await import("../src/chain/client.js");
+    expect(isRangeRefusal(new Error("logs matched by query exceeds limit of 10000"))).toBe(true);
+    expect(isRangeRefusal(new Error("query spans 137000001 blocks, narrow the block range"))).toBe(true);
+    expect(isRangeRefusal(new Error("log query timed out"))).toBe(true);
+    expect(isRangeRefusal(new Error("Too Many Requests"))).toBe(false);
+    expect(isRateLimit(new Error("HTTP request failed. Status: 429"))).toBe(true);
+    const got = await getLogsSplit(async (a, b) => {
+      if (b - a > 10n) throw new Error("exceeds limit of 10000");
+      return [a];
+    }, 0n, 40n);
+    expect(got.length).toBeGreaterThan(3);
+  });
+});

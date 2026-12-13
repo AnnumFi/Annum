@@ -52,21 +52,32 @@ export function makeClient(urls = rpcUrls()): PublicClient {
   return createPublicClient({ chain: robinhoodChain, transport: transports.length > 1 ? fallback(transports) : transports[0]!, batch: { multicall: { wait: 16 } } }) as PublicClient;
 }
 
-/** A node refusal that a smaller range answers: over 10,000 results, over its block span, or over its time budget. */
-export const isRangeRefusal = (e: unknown) => /exceeds limit|timed out|too many|spans|narrow the block range|range|limit/i.test(describeRpcError(e));
+/** The node asking us to slow down (sometimes as a JSON-RPC error inside an HTTP 200). Never a reason to split. */
+export const isRateLimit = (e: unknown) => /too many requests|\b429\b|rate limit|rate-limit|slow down/i.test(describeRpcError(e));
 
-/** eth_getLogs over a range, split in halves whenever the node refuses the range. */
-export async function getLogsSplit<T>(fetchRange: (from: bigint, to: bigint) => Promise<T[]>, from: bigint, to: bigint, depth = 0): Promise<T[]> {
-  try {
-    return await fetchRange(from, to);
-  } catch (e) {
-    if (depth < 24 && to > from && isRangeRefusal(e)) {
-      const mid = from + (to - from) / 2n;
-      const a = await getLogsSplit(fetchRange, from, mid, depth + 1);
-      const b = await getLogsSplit(fetchRange, mid + 1n, to, depth + 1);
-      return a.concat(b);
+/** A node refusal that a smaller range answers: over 10,000 results, over its block span, or over its time budget. */
+export const isRangeRefusal = (e: unknown) =>
+  !isRateLimit(e) && /exceeds limit|timed out|timeout|spans|narrow the block range|more than|too large|range is too|block range/i.test(describeRpcError(e));
+
+/** eth_getLogs over a range: split in halves whenever the node refuses the range, retried with growing pauses when the
+ *  node rate-limits (a rate limit is never a reason to split, which would only ask more). */
+export async function getLogsSplit<T>(fetchRange: (from: bigint, to: bigint) => Promise<T[]>, from: bigint, to: bigint, depth = 0, pauseMs = 1000): Promise<T[]> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await fetchRange(from, to);
+    } catch (e) {
+      if (isRateLimit(e) && attempt < 8) {
+        await sleep(Math.min(pauseMs * 2 ** attempt, 30_000));
+        continue;
+      }
+      if (depth < 24 && to > from && isRangeRefusal(e)) {
+        const mid = from + (to - from) / 2n;
+        const a = await getLogsSplit(fetchRange, from, mid, depth + 1, pauseMs);
+        const b = await getLogsSplit(fetchRange, mid + 1n, to, depth + 1, pauseMs);
+        return a.concat(b);
+      }
+      throw e;
     }
-    throw e;
   }
 }
 
