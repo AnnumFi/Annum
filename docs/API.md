@@ -100,6 +100,28 @@ units). `term` is in days (30 when absent).
   the market is not taking new risk (the reason names it: `MarketNotOk(2)` halted, `(3)` rate model down, `(4)` average
   not ready), or when the pool is full (`OverCapacity`). The Morpho figures are filled in either way.
 
+## Rate caps
+
+### `GET /api/quote/cap?market=&term=7|30|90&notional=&strike=`
+
+A cap on Morpho's borrow rate: pay once, and for the term the cap pays back what Morpho charges above `strike` (WAD a
+year), up to 25 points above it (`band`).
+
+```json
+{ "market": "0x...", "term": 2592000, "notional": "1000000000000", "strike": "60000000000000000",
+  "band": "250000000000000000", "todayApr": "...", "avgApr": "...",
+  "available": true, "forward": "42500...", "vol": "100000000000000000", "premiumRate": "...",
+  "premium": "...", "fee": "...", "cost": "...", "maxPayout": "20547945206",
+  "scenarios": [{ "averageRate": "42500...", "payout": "0" }, { "averageRate": "60000...", "payout": "0" },
+                { "averageRate": "110000...", "payout": "4109589041" }, { "averageRate": "310000...", "payout": "20547945205" }] }
+```
+
+- `cost` = `premium` + `fee`, paid once when buying. `maxPayout` is set aside by the pool, so a cap is always paid.
+- `scenarios`: what the cap would pay if Morpho's average for the term came in at the pool's rate, at the strike, 5
+  points above it and at the band.
+- Before deployment: `available: false`, a `reason`, and `model`: the cap contract's formula applied to the
+  time-averaged rate with the starting volatility. It is not a price anyone can buy at, and says so in `model.note`.
+
 ## Engine
 
 ### `GET /api/health`

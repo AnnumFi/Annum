@@ -5,6 +5,7 @@ import {Setup} from "./Setup.sol";
 import {RatePools} from "../../src/RatePools.sol";
 import {AnnumSwaps} from "../../src/AnnumSwaps.sol";
 import {MarginAssets} from "../../src/MarginAssets.sol";
+import {AnnumCaps} from "../../src/AnnumCaps.sol";
 import {MockFeed, MockToken} from "../mocks/MockMorpho.sol";
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 
@@ -14,6 +15,7 @@ abstract contract System is Setup {
     RatePools pools;
     AnnumSwaps swaps;
     MarginAssets margins;
+    AnnumCaps caps;
     MockToken stock;
     MockFeed stockFeed;
     MockFeed usdgFeed;
@@ -42,8 +44,9 @@ abstract contract System is Setup {
         margins.list(address(stock), address(stockFeed), 1 days, 3000, 5000);
         pools = new RatePools(owner, guardian, IERC20(address(usdg)), oracle);
         swaps = new AnnumSwaps(owner, guardian, IERC20(address(usdg)), oracle, pools, margins);
+        caps = new AnnumCaps(owner, guardian, pools);
         vm.startPrank(owner);
-        pools.setDesks(address(swaps), address(0xCA95));
+        pools.setDesks(address(swaps), address(caps));
         pools.setVault(address(this), true);
         pools.setOiCap(5000);
         borrowPool = pools.createPool(mid, 0, 30 days, 0.03e18, 0.2e18, 0.002e18);
@@ -57,6 +60,7 @@ abstract contract System is Setup {
             stock.mint(who, 1_000_000e18);
             vm.startPrank(who);
             usdg.approve(address(swaps), type(uint256).max);
+            usdg.approve(address(caps), type(uint256).max);
             stock.approve(address(swaps), type(uint256).max);
             vm.stopPrank();
         }

@@ -123,3 +123,16 @@ Choices made while building Annum, and why. Newest at the bottom of each section
 - **Quotes come from the contracts** (eth_call to the lens), so a quote is exactly what a transaction in that block
   would get. Before deployment the API still answers with the real Morpho figures (debt, today's rate, the average,
   what the term costs at today's rate, the initial margin) and says why the locked rate is not there.
+
+## Rate caps
+
+- **A cap is a call spread on the term's average rate**, settled on Morpho's borrow index: it pays the interest above
+  the strike, at most 25 points a year above it (`BAND`). The ceiling makes every cap fully backed: the pool sets the
+  maximum payout aside from free liquidity when the cap is sold, so a cap is paid in full whatever happens. A borrower
+  with a cap on their loan pays at most the strike for the term while Morpho's average stays within 25 points of it.
+- **Priced from the rate pool.** The forward is the pool's own fixed rate for the term (its mid), so a cap and a lock on
+  the same pool agree; the model is Bachelier (normal) on the average, whose spread is vol x sqrt(term / 3 years). The
+  volatility is per pool, set by the timelock between 1% and 300% (10% to start). The normal distribution uses Zelen and
+  Severo's approximation (error under 7.5e-8); the SDK computes the identical integers, checked by shared test vectors.
+- **The premium is earned evenly over the term** in the pool's value (unearned premium is held back), so liquidity
+  that leaves early does not walk off with premium for risk the pool still carries.

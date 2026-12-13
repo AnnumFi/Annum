@@ -2,7 +2,7 @@
 // quotes is exactly what a transaction would get in that block. Before the contracts are deployed every quote answers
 // `available: false` with the reason, next to the real Morpho figures that need no Annum contract.
 import { BaseError, ContractFunctionRevertedError, type PublicClient } from "viem";
-import { AnnumLensAbi, RatePoolsAbi, AnnumSwapsAbi, poolId, type Side } from "annum-sdk";
+import { AnnumLensAbi, RatePoolsAbi, AnnumSwapsAbi, AnnumCapsAbi, poolId, type Side } from "annum-sdk";
 import type { Contracts } from "../config.js";
 
 export class NotAvailable extends Error {}
@@ -36,6 +36,10 @@ export class AnnumReader {
 
   lockQuote(market: `0x${string}`, term: bigint, wallet: `0x${string}` | null, notional: bigint) {
     return this.read<Record<string, unknown>>(this.c.lens, AnnumLensAbi, "lockQuote", [this.pool(market, "borrow", term), wallet ?? "0x0000000000000000000000000000000000000000", notional]);
+  }
+
+  capQuote(market: `0x${string}`, term: bigint, notional: bigint, strike: bigint) {
+    return this.read<Record<string, bigint>>(this.c.caps, AnnumCapsAbi, "quote", [this.pool(market, "borrow", term), notional, strike]);
   }
 
   poolView(id: `0x${string}`) {

@@ -140,3 +140,21 @@ describe("engine API: lock your rate", () => {
     expect((await get(`/api/quote/lock?market=0x${"ab".repeat(32)}&notional=5`)).status).toBe(404);
   });
 });
+
+describe("engine API: rate caps", () => {
+  it("quotes a cap: the model before deployment, clearly labelled, and what it pays at a few average rates", async () => {
+    const { get, id } = await boot();
+    const r = await get(`/api/quote/cap?market=${id}&term=30&notional=1000000000000&strike=60000000000000000`);
+    expect(r.status).toBe(200);
+    expect(r.body.available).toBe(false);
+    expect(r.body.model.note).toMatch(/not a price/);
+    expect(BigInt(r.body.model.premium)).toBeGreaterThan(0n);
+    expect(r.body.maxPayout).toBeUndefined();
+    const s = r.body.scenarios;
+    expect(s).toHaveLength(4);
+    expect(s[1].payout).toBe("0"); // at the strike, nothing
+    // 25 points above the strike for 30 days on 1,000,000: 20,547.94
+    expect(s[3].payout).toBe("20547945205");
+    expect((await get(`/api/quote/cap?market=${id}&notional=1`)).status).toBe(400);
+  });
+});

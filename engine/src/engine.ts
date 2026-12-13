@@ -11,8 +11,8 @@ import { RateHistory, historyOf } from "./morpho/history.js";
 import { RateBoard } from "./board.js";
 import { readLoans, type MarketParams } from "annum-sdk";
 import { AnnumReader } from "./annum/reader.js";
-import { lockQuote } from "./annum/quotes.js";
-import { marketParam, walletParam, amountParam, termParam } from "./api/params.js";
+import { lockQuote, capQuote } from "./annum/quotes.js";
+import { marketParam, walletParam, amountParam, termParam, rateParam } from "./api/params.js";
 
 export interface Keeper {
   name: string;
@@ -167,6 +167,14 @@ export class Engine {
         const notional = amountParam(u, "notional");
         if (!wallet && notional === null) throw new HttpError(400, "give a wallet (to size the lock to its loan) or a notional");
         return lockQuote(this.client, this.board, this.reader, { market, term: termParam(u), wallet, notional }, params);
+      }],
+      [/^\/api\/quote\/cap$/, (_r, u) => {
+        const market = marketParam(u);
+        if (!this.paramsOf(market)) throw new HttpError(404, "not a Morpho market that lends USDG");
+        const notional = amountParam(u, "notional");
+        const strike = rateParam(u, "strike");
+        if (!notional || strike === null) throw new HttpError(400, "give a notional (raw USDG units) and a strike (WAD a year)");
+        return capQuote(this.board, this.reader, { market, term: termParam(u), notional, strike });
       }],
       ...this.extraRoutes,
     ];

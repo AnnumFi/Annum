@@ -7,3 +7,4 @@ export * from "./twar.js";
 export * from "./annum-abis.js";
 export * from "./terms.js";
 export * from "./loans.js";
+export * from "./caps.js";
