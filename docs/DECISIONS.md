@@ -67,3 +67,19 @@ Choices made while building Annum, and why. Newest at the bottom of each section
   USDG / USD feed when it reads between 0.5 and 2 dollars, else one to one. At most three stock tokens per swap.
 - **Pull payments for third-party actions.** Settle, stop and liquidate credit the owner (`owed`, `owedToken`) instead
   of pushing tokens, so a wallet that cannot receive (USDG can freeze addresses) never blocks a keeper or liquidator.
+- **The pool is the other side, and it sets the price.** One pool per Morpho market, side and term. Its liquidity sits
+  in a band of `width` (3% to start, bounds 0.5% to 20%) around the time-averaged rate; the band re-centres on that
+  rate every block with no keeper, so liquidity is always placed around the current rate. The price inside the band is
+  linear in the pool's imbalance E: `rate(E) = average + width * E / K`, with capacity
+  `K = pool value * 365 days / (stress * term)`, the imbalance the pool's value covers if the rate moves by `stress`
+  (20%) for a whole term. A trade gets the average of the line over its size; none may push |E| past K unless it brings
+  it closer to zero; a fixed rate is never quoted below zero.
+- **An upfront fee instead of a spread**: `feeRate` a year (0.2% to start, at most 1%) on the notional for the term,
+  paid at opening and kept by the pool (a protocol share of up to 20% can be sent to a treasury; 0 to start). An early
+  close pays the fee for the time that was left. Fees are visible as fees, which the vault data needs.
+- **Pool value in constant time.** Four running totals per side (notional, notional over the opening index, notional
+  times rate, and that times the opening time) give the result of every open swap at once. Each total is rounded
+  against the pool, so the value never counts more than the swaps will pay; the fuzz test checks the pool's view
+  against the sum of every trader's result.
+- **Only registered vaults provide liquidity** (the timelock names them). Liquidity leaves only from what is free:
+  the value less what the imbalance would lose in the stress move and the most open caps could pay.

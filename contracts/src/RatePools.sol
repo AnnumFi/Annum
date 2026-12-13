@@ -247,11 +247,13 @@ contract RatePools is AnnumAuth, ReentrancyGuard {
         return int256(p.pay.notional) - int256(p.recv.notional);
     }
 
-    /// @notice What the open swaps owe the pool net, both legs to this second (negative: the pool owes).
+    /// @notice What the open swaps owe the pool net, both legs to this second (negative: the pool owes). Each total is
+    ///         rounded against the pool, so this never reads more than the swaps will really pay it.
     function openResult(bytes32 id) public view returns (int256) {
         Pool storage p = _pool(id);
         uint256 i = oracle.index(p.market, p.side);
-        return (int256(_fixed(p.pay)) - int256(_float(p.pay, i))) + (int256(_float(p.recv, i)) - int256(_fixed(p.recv)));
+        return (int256(_fixed(p.pay, false)) - int256(_float(p.pay, i, true)))
+            + (int256(_float(p.recv, i, false)) - int256(_fixed(p.recv, true)));
     }
 
     /// @notice Cap premium not yet earned (it is earned evenly over each cap's term).
@@ -352,13 +354,16 @@ contract RatePools is AnnumAuth, ReentrancyGuard {
         return r > 0 ? uint256(r) : 0;
     }
 
-    function _fixed(Agg storage a) internal view returns (uint256) {
+    function _fixed(Agg storage a, bool up) internal view returns (uint256) {
         uint256 t = a.nr * block.timestamp;
-        return t > a.nrt ? (t - a.nrt) / (WAD * YEAR) : 0;
+        if (t <= a.nrt) return 0;
+        return up ? Math.ceilDiv(t - a.nrt, WAD * YEAR) : (t - a.nrt) / (WAD * YEAR);
     }
 
-    function _float(Agg storage a, uint256 i) internal view returns (uint256) {
-        uint256 v = Math.mulDiv(a.nOverI, i, SCALE);
+    function _float(Agg storage a, uint256 i, bool up) internal view returns (uint256) {
+        uint256 v = Math.mulDiv(a.nOverI, i, SCALE, up ? Math.Rounding.Ceil : Math.Rounding.Floor);
+        // one unit per swap of slack for the floor taken when each swap's share of nOverI was added
+        if (up && a.notional > 0) v += 1;
         return v > a.notional ? v - a.notional : 0;
     }
 
