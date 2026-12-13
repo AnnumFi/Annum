@@ -39,7 +39,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
     return isAddr(v) ? (v.toLowerCase() as `0x${string}`) : null;
   };
   const list = (k: string) => (env[k] || file[k] || "").split(",").map((s) => s.trim()).filter(isAddr).map((s) => s.toLowerCase() as `0x${string}`);
-  const contracts = Object.fromEntries(Object.entries(CONTRACT_KEYS).map(([k, v]) => [k, pick(v)])) as Contracts;
+  const contracts = Object.fromEntries(Object.entries(CONTRACT_KEYS).map(([k, v]) => [k, pick(v)])) as unknown as Contracts;
   contracts.vaults = list("ANNUM_VAULTS");
   contracts.feeds = list("ANNUM_FEEDS");
   return {

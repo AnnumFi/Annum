@@ -99,7 +99,7 @@ export async function fillCollateral(d: Pick<DiscoverDeps, "db" | "client">): Pr
       continue;
     }
     const calls = (["symbol", "name", "decimals"] as const).map((fn) => ({ address: t, abi: Erc20Abi, functionName: fn }));
-    const r = await d.client.multicall({ contracts: calls as never, allowFailure: true });
+    const r = (await d.client.multicall({ contracts: calls as never, allowFailure: true })) as { status: string; result?: unknown }[];
     const sym = r[0]?.status === "success" ? String(r[0].result).slice(0, 40) : null;
     const name = r[1]?.status === "success" ? String(r[1].result).slice(0, 80) : null;
     const dec = r[2]?.status === "success" ? Number(r[2].result) : -1; // -1: read, but the token gave no decimals

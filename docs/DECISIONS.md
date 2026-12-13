@@ -36,3 +36,15 @@ Choices made while building Annum, and why. Newest at the bottom of each section
   ready" and nothing is quoted on it, which is the case for the first 90 minutes after a market is listed.
 - **The average reads compounded growth as simple interest,** like the floating leg does, so the two agree. Over a long
   stretch with no poke it reads slightly above the per-second rate (by about rate times span over two).
+- **The history is a replay of Morpho's events, not a series of reads.** The node prunes historical state within
+  minutes, so the past cannot be read; but Morpho emits every change to a market's totals, and AccrueInterest carries
+  the exact per-second rate charged since the previous update. Replaying Supply, Withdraw, Borrow, Repay, Liquidate,
+  AccrueInterest and SetFee from block 286 rebuilds every USDG market's totals, and so both indices, after every
+  accrual. `scripts/backfill.ts` then compares the replay with Morpho's live totals at the block it reached.
+- **Block times between read blocks are interpolated.** Logs from this node carry no timestamp, and reading the time
+  of every block with an event would take hours. During the backfill each range's two end blocks are read exactly and
+  the blocks between are placed linearly (the chain makes about ten blocks a second, so the error is a few minutes at
+  most); once the engine follows the head, ranges are short and every block's time is read (`ts_exact = 1`). Index
+  values are exact either way; only the time axis is approximate in the backfilled part.
+- **Spans adapt to density:** 100,000 blocks to start, doubled while a range returns under 2,000 logs (up to 500,000),
+  halved above 6,000, and split in two whenever the node refuses (over 10,000 results or its time budget).

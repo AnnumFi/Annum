@@ -1,7 +1,7 @@
 // A small model of Morpho's logs and reads for engine tests: markets are created, events appended, and getLogs answers
 // like the real node, refusing spans over 10M blocks and results over a cap.
 import { encodeAbiParameters, encodeEventTopics, type Log } from "viem";
-import { MorphoAbi, MORPHO, USDG, marketId, type MarketParams } from "annum-sdk";
+import { MorphoAbi, MORPHO, USDG, marketId, accrue, toSharesDown, toSharesUp, toAssetsUp, WAD, YEAR, type MarketParams, type MarketState } from "annum-sdk";
 import type { RawLogArgs } from "../src/chain/client.js";
 
 export const OTHER = "0x00000000000000000000000000000000000000aa" as const;
@@ -44,3 +44,54 @@ export class FakeMorpho {
     return out;
   };
 }
+
+export const WHO = "0x00000000000000000000000000000000000000ee";
+export const tsOf = (b: bigint) => 1_790_000_000n + b / 10n; // ten blocks a second
+
+/** Drives a market the way Morpho does and emits the same events, so the replay can be checked against the truth. */
+export class Sim {
+  s: MarketState = { totalSupplyAssets: 0n, totalSupplyShares: 0n, totalBorrowAssets: 0n, totalBorrowShares: 0n, lastUpdate: 0n, fee: 0n };
+  rate = (5n * WAD) / 100n / YEAR;
+  constructor(public f: FakeMorpho, public id: `0x${string}`, block: bigint) {
+    this.s.lastUpdate = tsOf(block);
+  }
+  private acc(block: bigint) {
+    const now = tsOf(block);
+    if (now === this.s.lastUpdate) return;
+    const before = this.s;
+    const after = accrue(before, this.rate, now);
+    const interest = after.totalBorrowAssets - before.totalBorrowAssets;
+    const feeShares = after.totalSupplyShares - before.totalSupplyShares;
+    this.s = after;
+    this.f.push(block, "AccrueInterest", { id: this.id, prevBorrowRate: this.rate, interest, feeShares });
+  }
+  supply(block: bigint, assets: bigint) {
+    this.acc(block);
+    const shares = toSharesDown(assets, this.s.totalSupplyAssets, this.s.totalSupplyShares);
+    this.s = { ...this.s, totalSupplyAssets: this.s.totalSupplyAssets + assets, totalSupplyShares: this.s.totalSupplyShares + shares };
+    this.f.push(block, "Supply", { id: this.id, caller: WHO, onBehalf: WHO, assets, shares });
+  }
+  borrow(block: bigint, assets: bigint) {
+    this.acc(block);
+    const shares = toSharesUp(assets, this.s.totalBorrowAssets, this.s.totalBorrowShares);
+    this.s = { ...this.s, totalBorrowAssets: this.s.totalBorrowAssets + assets, totalBorrowShares: this.s.totalBorrowShares + shares };
+    this.f.push(block, "Borrow", { id: this.id, caller: WHO, onBehalf: WHO, receiver: WHO, assets, shares });
+  }
+  repay(block: bigint, shares: bigint) {
+    this.acc(block);
+    const assets = toAssetsUp(shares, this.s.totalBorrowAssets, this.s.totalBorrowShares);
+    this.s = { ...this.s, totalBorrowShares: this.s.totalBorrowShares - shares, totalBorrowAssets: this.s.totalBorrowAssets > assets ? this.s.totalBorrowAssets - assets : 0n };
+    this.f.push(block, "Repay", { id: this.id, caller: WHO, onBehalf: WHO, assets, shares });
+  }
+  setFee(block: bigint, fee: bigint) {
+    this.acc(block);
+    this.s = { ...this.s, fee };
+    this.f.push(block, "SetFee", { id: this.id, newFee: fee });
+  }
+  badDebt(block: bigint, assets: bigint, shares: bigint) {
+    this.acc(block);
+    this.s = { ...this.s, totalBorrowAssets: this.s.totalBorrowAssets - assets, totalSupplyAssets: this.s.totalSupplyAssets - assets, totalBorrowShares: this.s.totalBorrowShares - shares };
+    this.f.push(block, "Liquidate", { id: this.id, caller: WHO, borrower: WHO, repaidAssets: 0n, repaidShares: 0n, seizedAssets: 0n, badDebtAssets: assets, badDebtShares: shares });
+  }
+}
+

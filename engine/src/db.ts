@@ -15,6 +15,25 @@ CREATE TABLE IF NOT EXISTS markets (
   lltv TEXT NOT NULL, created_block INTEGER NOT NULL, created_tx TEXT NOT NULL,
   collateral_symbol TEXT, collateral_name TEXT, collateral_decimals INTEGER
 );
+-- Morpho's totals of every USDG market as replayed from its events, at the block of the last event applied
+CREATE TABLE IF NOT EXISTS market_state (
+  id TEXT PRIMARY KEY, tsa TEXT NOT NULL, tss TEXT NOT NULL, tba TEXT NOT NULL, tbs TEXT NOT NULL, fee TEXT NOT NULL,
+  last_block INTEGER NOT NULL, last_ts INTEGER NOT NULL, rate TEXT NOT NULL, events INTEGER NOT NULL
+);
+-- one row per AccrueInterest of a USDG market: the rate Morpho charged since its previous update (per second, WAD),
+-- the interest, and both indices and totals right after it. ts is exact when the block's time was read, otherwise
+-- interpolated between two blocks whose times were read (ts_exact = 0).
+CREATE TABLE IF NOT EXISTS accruals (
+  market TEXT NOT NULL, block INTEGER NOT NULL, log_index INTEGER NOT NULL, ts INTEGER NOT NULL, ts_exact INTEGER NOT NULL,
+  rate TEXT NOT NULL, interest TEXT NOT NULL, borrow_index TEXT NOT NULL, supply_index TEXT NOT NULL,
+  tba TEXT NOT NULL, tsa TEXT NOT NULL, PRIMARY KEY (market, block, log_index)
+);
+CREATE INDEX IF NOT EXISTS accruals_market_ts ON accruals (market, ts);
+-- the last state of each market in each hour (unix hour start), for charts and lookbacks
+CREATE TABLE IF NOT EXISTS hourly (
+  market TEXT NOT NULL, hour INTEGER NOT NULL, ts INTEGER NOT NULL, borrow_index TEXT NOT NULL, supply_index TEXT NOT NULL,
+  rate TEXT NOT NULL, tba TEXT NOT NULL, tsa TEXT NOT NULL, fee TEXT NOT NULL, PRIMARY KEY (market, hour)
+);
 `;
 
 export function openDb(path: string): DB {
