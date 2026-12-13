@@ -11,6 +11,7 @@ import {MarketParams} from "../../src/interfaces/IMorpho.sol";
 
 /// @notice Drives the desk with random but valid actions: swaps opened both ways, earn positions, margin in and out,
 ///         closes, settlements, stops, liquidations, caps, liquidity in and out, Morpho's rate moving and time passing.
+///         Swaps and caps on the borrow rate go to the 30 day or the 180 day pool.
 contract Handler is Test {
     AnnumSwaps public swaps;
     AnnumCaps public caps;
@@ -24,6 +25,7 @@ contract Handler is Test {
     MarketParams public mp;
     bytes32 public borrowPool;
     bytes32 public supplyPool;
+    bytes32 public longPool;
     uint256 public clock;
 
     uint256[] public open;
@@ -31,11 +33,12 @@ contract Handler is Test {
     address[] public actors;
     mapping(bytes4 => uint256) public calls;
     uint256 public opened;
+    uint256 public openedLong;
     uint256 public ended;
     uint256 public liquidated;
     uint256 public capsBought;
 
-    constructor(AnnumSwaps s, AnnumCaps c, MockMorpho m, MockIrm i, MockToken u, MockToken st, MockFeed sf, MarketParams memory p, bytes32 bp, bytes32 sp) {
+    constructor(AnnumSwaps s, AnnumCaps c, MockMorpho m, MockIrm i, MockToken u, MockToken st, MockFeed sf, MarketParams memory p, bytes32 bp, bytes32 sp, bytes32 lp) {
         swaps = s;
         caps = c;
         pools = s.pools();
@@ -48,6 +51,7 @@ contract Handler is Test {
         mp = p;
         borrowPool = bp;
         supplyPool = sp;
+        longPool = lp;
         clock = block.timestamp;
         for (uint256 k; k < 3; k++) {
             address a = makeAddr(string.concat("actor", vm.toString(k)));
@@ -104,26 +108,31 @@ contract Handler is Test {
         stockFeed.set(int256(bound(price, 20, 300)) * 1e8, block.timestamp);
     }
 
-    function provide(uint64 amount, bool supplySide) external {
-        calls[this.provide.selector]++;
-        pools.deposit(supplySide ? supplyPool : borrowPool, bound(amount, 1e6, 2_000_000e6));
+    function _pool(uint8 which) internal view returns (bytes32) {
+        uint8 w = which % 3;
+        return w == 0 ? borrowPool : w == 1 ? supplyPool : longPool;
     }
 
-    function takeOut(uint64 shares, bool supplySide) external {
+    function provide(uint64 amount, uint8 which) external {
+        calls[this.provide.selector]++;
+        pools.deposit(_pool(which), bound(amount, 1e6, 2_000_000e6));
+    }
+
+    function takeOut(uint64 shares, uint8 which) external {
         calls[this.takeOut.selector]++;
-        bytes32 p = supplySide ? supplyPool : borrowPool;
+        bytes32 p = _pool(which);
         uint256 s = bound(shares, 1, pools.sharesOf(p, address(this)) + 1);
         try pools.withdraw(p, s, address(this)) {} catch {}
     }
 
-    function openSwap(uint256 who, uint64 n, bool pay, uint16 marginBps) external {
+    function openSwap(uint256 who, uint64 n, bool pay, uint16 marginBps, bool long) external {
         calls[this.openSwap.selector]++;
         uint256 notional = bound(n, 100e6, 2_000_000e6);
         AnnumSwaps.OpenParams memory o;
-        o.pool = borrowPool;
+        o.pool = long ? longPool : borrowPool;
         o.payFixed = pay;
         o.notional = notional;
-        o.margin = swaps.initialMargin(notional, 30 days) + (notional * bound(marginBps, 0, 500)) / 10_000;
+        o.margin = swaps.initialMargin(notional, long ? 180 days : 30 days) + (notional * bound(marginBps, 0, 500)) / 10_000;
         o.limitRate = pay ? type(uint256).max : 0;
         o.recipient = _actor(who);
         o.deadline = block.timestamp;
@@ -131,6 +140,7 @@ contract Handler is Test {
         try swaps.open(o) returns (uint256 id) {
             open.push(id);
             opened++;
+            if (long) openedLong++;
         } catch {}
     }
 
@@ -209,10 +219,10 @@ contract Handler is Test {
         } catch {}
     }
 
-    function buyCap(uint256 who, uint64 n, uint64 strike) external {
+    function buyCap(uint256 who, uint64 n, uint64 strike, bool long) external {
         calls[this.buyCap.selector]++;
         vm.prank(_actor(who));
-        try caps.buy(borrowPool, bound(n, 1_000e6, 1_000_000e6), bound(strike, 0, 0.3e18), type(uint256).max, _actor(who), block.timestamp) returns (uint256 id) {
+        try caps.buy(long ? longPool : borrowPool, bound(n, 1_000e6, 1_000_000e6), bound(strike, 0, 0.3e18), type(uint256).max, _actor(who), block.timestamp) returns (uint256 id) {
             capIds.push(id);
             capsBought++;
         } catch {}

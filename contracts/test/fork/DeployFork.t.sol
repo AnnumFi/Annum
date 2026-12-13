@@ -29,8 +29,20 @@ contract DeployForkTest is ForkSetup {
         vm.prank(admin);
         o.timelock.acceptOwnershipOf(owned);
         for (uint256 i; i < 6; i++) assertEq(AnnumAuth(owned[i]).owner(), address(o.timelock));
-        assertEq(o.pools.poolCount(), 12);
+        // 7, 30, 90 and 180 days on both sides of both markets, each with its rate feed
+        assertEq(o.pools.poolCount(), 16);
         assertEq(o.oracle.marketCount(), 2);
+        uint32[4] memory terms = [uint32(7 days), 30 days, 90 days, 180 days];
+        for (uint256 t; t < 4; t++) {
+            for (uint8 side; side < 2; side++) {
+                (bytes32 market,, uint32 term, bool active) = o.pools.info(o.pools.poolId(RH.MKT_USDE, side, terms[t]));
+                assertEq(market, RH.MKT_USDE);
+                assertEq(term, terms[t]);
+                assertTrue(active);
+            }
+        }
+        string memory written = vm.readFile("broadcast/fork-test.env");
+        assertEq(vm.split(vm.split(written, "ANNUM_FEEDS=")[1], ",").length, 16);
         // the average needs time; liquidity comes in through the vault
         vm.warp(block.timestamp + 2 hours);
         address lp = makeAddr("lp");

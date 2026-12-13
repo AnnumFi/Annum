@@ -25,7 +25,7 @@ import {IMorpho} from "../src/interfaces/IMorpho.sol";
 ///           MARKETS   Morpho market ids to list, comma separated (default: the five largest USDG markets)
 ///           OUT       where the addresses are written (default broadcast/mainnet.env)
 contract Deploy is Script {
-    uint32[3] internal TERMS = [7 days, 30 days, 90 days];
+    uint32[4] internal TERMS = [7 days, 30 days, 90 days, 180 days];
 
     struct Out {
         AnnumTimelock timelock;
@@ -76,7 +76,7 @@ contract Deploy is Script {
         string memory feeds;
         for (uint256 i; i < markets.length; i++) {
             o.oracle.list(markets[i]);
-            for (uint256 t; t < 3; t++) {
+            for (uint256 t; t < TERMS.length; t++) {
                 for (uint8 side; side < 2; side++) {
                     bytes32 id = o.pools.createPool(markets[i], side, TERMS[t], 0.03e18, 0.2e18, 0.002e18);
                     AnnumRateFeed f = new AnnumRateFeed(o.pools, id, string.concat("Annum expected rate, market ", vm.toString(markets[i]), side == 0 ? " borrow " : " supply ", vm.toString(TERMS[t] / 1 days), " days"));

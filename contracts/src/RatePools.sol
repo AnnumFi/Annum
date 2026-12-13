@@ -12,8 +12,9 @@ import {RateOracle} from "./RateOracle.sol";
 /// @title RatePools
 /// @notice The other side of every Annum swap and cap, and the price of a fixed rate.
 ///
-///         There is one pool for each Morpho market, side (the borrow rate or the supply rate) and term (7, 30 or 90
-///         days). A pool holds USDG from liquidity vaults and takes the opposite side of every trade on it.
+///         There is one pool for each Morpho market, side (the borrow rate or the supply rate) and term (7, 30, 90 or
+///         180 days; no pool can run longer than 180). A pool holds USDG from liquidity vaults and takes the opposite
+///         side of every trade on it.
 ///
 ///         The price. Liquidity sits in a band of `width` around the market's time-averaged rate (RateOracle), and
 ///         the band moves with that rate every block, so the liquidity is always around the current rate with no
@@ -47,7 +48,8 @@ contract RatePools is AnnumAuth, ReentrancyGuard {
     uint16 public constant MAX_OI_CAP_BPS = 5000;
     uint16 public constant MAX_PROTOCOL_SHARE_BPS = 2000;
     uint32 public constant MIN_TERM = 1 days;
-    uint32 public constant MAX_TERM = 365 days;
+    /// @dev The longest term sets how long a clean wind-down takes: no swap or cap opens for longer than this.
+    uint32 public constant MAX_TERM = 180 days;
 
     struct Agg {
         uint256 notional; // sum of notionals
