@@ -127,8 +127,8 @@ export default async function Home() {
                   SECOND PICTURE SLOT (Plate II). Portrait 4:5, one photo per edition, same crossfade as the hero.
                   To swap: replace public/plate-night.jpg (night) and public/plate-day.jpg (day).
                 */}
-                <img id="plate-image-night" className="night" src="/plate-night.jpg" alt="Looking up a dark spiral ramp to a circle of light" loading="lazy" />
-                <img id="plate-image-day" className="day" src="/plate-day.jpg" alt="A blade of daylight across a concrete wall" loading="lazy" />
+                <img id="plate-image-night" className="night" src="/plate-night.jpg" alt="A stone facade at night, a few windows lit" loading="lazy" />
+                <img id="plate-image-day" className="day" src="/plate-day.jpg" alt="A stone facade of tall vertical fins under a grey sky" loading="lazy" />
                 <p className="figcap"><b>Plate II</b>Ninety days, one line.</p>
               </div>
               <div className="recto">

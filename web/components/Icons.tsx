@@ -1,9 +1,9 @@
-export const Mark = ({ size = 22, id }: { size?: number; id?: string }) => (
-  // LOGO: placeholder mark. Replace this one element with the real logo (svg or img).
-  <svg id={id} viewBox="0 0 22 22" width={size} height={size} aria-hidden="true">
-    <rect width="22" height="22" fill="currentColor" />
-    <rect x="4" y="10.25" width="14" height="1.5" style={{ fill: "var(--bg)" }} />
-  </svg>
+export const Mark = ({ size = 34, id }: { size?: number; id?: string }) => (
+  // The Annum logo: silver plates for the dark edition, dark ink for the light one.
+  <span id={id} className="mark" style={{ height: size, width: Math.round(size * 1.03) }} aria-hidden="true">
+    <img className="mark-night" src="/logo-dark.png" alt="" width={Math.round(size * 1.03)} height={size} />
+    <img className="mark-day" src="/logo-light.png" alt="" width={Math.round(size * 1.03)} height={size} />
+  </span>
 );
 
 export const GitHub = () => (

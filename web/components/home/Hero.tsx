@@ -26,8 +26,8 @@ export function Hero({ now }: { now: number }) {
           object-position on #hero-image-night / #hero-image-day in globals.css. public/haze-night.jpg and
           public/haze-day.jpg are heavily blurred copies of the same two photos: regenerate them with the photos.
         */}
-        <img id="hero-image-night" className="night" src="/hero-night.jpg" alt="Towers at night seen from the street, windows lit against a dark sky" />
-        <img id="hero-image-day" className="day" src="/hero-day.jpg" alt="An office tower by day, rising into white fog" />
+        <img id="hero-image-night" className="night" src="/hero-night.jpg" alt="Three glass towers seen from the street at night, edges lit silver against a black sky" />
+        <img id="hero-image-day" className="day" src="/hero-day.jpg" alt="Three glass towers seen from the street, meeting under a grey sky" />
         <div className="curtain"></div>
       </div>
 

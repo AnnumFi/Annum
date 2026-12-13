@@ -17,14 +17,13 @@ body{width:1200px;height:630px;overflow:hidden;position:relative;background:#1c1
 .foot{position:absolute;inset:auto 0 0 0;height:200px;background:linear-gradient(transparent,rgba(28,29,31,.9))}
 .col{position:absolute;inset:0;padding:56px 64px;display:flex;flex-direction:column}
 .brand{display:flex;align-items:center;gap:14px;font-size:34px;font-weight:500;letter-spacing:-.01em}
-.mark{width:30px;height:30px;background:#f0f0ee;position:relative}
-.mark::after{content:"";position:absolute;left:5.5px;right:5.5px;top:14px;height:2px;background:#1c1d1f}
+.logo{width:46px;height:44px;object-fit:contain}
 h1{font-weight:300;font-size:104px;line-height:1;letter-spacing:-.035em;margin-top:auto}
 h1 em{font-style:italic}
 .mono{font-family:"Azeret Mono",monospace;font-size:15px;letter-spacing:.14em;text-transform:uppercase;margin-top:34px;padding-top:18px;border-top:1px solid rgba(240,240,238,.3);width:560px;display:flex;justify-content:space-between}
 </style></head><body>
 <div class="haze"></div><img class="photo" src="file://${PUBLIC}/hero-night.jpg"><div class="foot"></div>
-<div class="col"><div class="brand"><span class="mark"></span>Annum</div><h1>A rate that<br><em>holds still.</em></h1><div class="mono"><span>Fixed rates</span><span>Robinhood Chain</span></div></div>
+<div class="col"><div class="brand"><img class="logo" src="file://${PUBLIC}/logo-dark.png">Annum</div><h1>A rate that<br><em>holds still.</em></h1><div class="mono"><span>Fixed rates</span><span>Robinhood Chain</span></div></div>
 </body></html>`;
 
 const chrome = await launch();

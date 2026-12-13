@@ -63,7 +63,6 @@ export function Header() {
       <header className={`hd${solid || open ? " solid" : ""}`} id="hd">
         <Link className="brand" href="/" aria-label="Annum home">
           <Mark id="logo-mark" />
-          <span>Annum</span>
         </Link>
         <div className="hd-r">
           <nav className="nav" aria-label="Primary">

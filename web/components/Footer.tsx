@@ -7,7 +7,7 @@ export function Footer() {
     <footer className="ft">
       <div className="ft-in">
         <div>
-          <Link className="brand" href="/"><Mark size={20} /><span>Annum</span></Link>
+          <Link className="brand" href="/"><Mark size={30} /><span>Annum</span></Link>
           <p>Fixed rates on Robinhood Chain, built around Morpho&apos;s USDG markets. Every rate quoted per annum.</p>
         </div>
         {GROUPS.map((g) => (
