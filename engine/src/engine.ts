@@ -9,6 +9,10 @@ import { startApi, Stream, type Handler } from "./api/server.js";
 import { discoverMarkets, knownMarkets, marketById, readStates, type MarketSize } from "./morpho/discover.js";
 import { RateHistory, historyOf } from "./morpho/history.js";
 import { RateBoard } from "./board.js";
+import { readLoans, type MarketParams } from "annum-sdk";
+import { AnnumReader } from "./annum/reader.js";
+import { lockQuote } from "./annum/quotes.js";
+import { marketParam, walletParam, amountParam, termParam } from "./api/params.js";
 
 export interface Keeper {
   name: string;
@@ -53,9 +57,29 @@ export class Engine {
     this.history = new RateHistory({ db: this.db, client: this.client, getLogs });
     this.board = new RateBoard(this.db, this.client, { minSupply: this.cfg.historyMinSupply });
     this.getLogs = getLogs;
+    this.reader = new AnnumReader(this.client, this.cfg.contracts);
   }
 
   getLogs: RateHistory["d"]["getLogs"];
+  reader!: AnnumReader;
+  private loanCache = new Map<string, { at: number; body: unknown }>();
+
+  paramsOf(id: string): MarketParams | null {
+    const m = marketById(this.db, id);
+    return m ? { loanToken: m.loanToken, collateralToken: m.collateralToken, oracle: m.oracle, irm: m.irm, lltv: m.lltv } : null;
+  }
+
+  /** A wallet's loans on every market on the board, kept for 15 seconds. */
+  async walletLoans(wallet: `0x${string}`) {
+    const hit = this.loanCache.get(wallet);
+    if (hit && Date.now() - hit.at < 15_000) return hit.body;
+    const ms = this.board.tracked.map((m) => ({ id: m.id, params: this.paramsOf(m.id)! }));
+    const loans = await readLoans(this.client, wallet, ms);
+    const body = json({ wallet, loans: loans.map((l) => ({ ...l, collateralSymbol: marketById(this.db, l.market)?.collateralSymbol ?? null })) });
+    if (this.loanCache.size > 5_000) this.loanCache.clear();
+    this.loanCache.set(wallet, { at: Date.now(), body });
+    return body;
+  }
 
   /** Finds new USDG markets and re-reads every market's size. */
   async discoverOnce() {
@@ -133,6 +157,16 @@ export class Engine {
         const to = Number(u.searchParams.get("to") ?? 2 ** 40);
         if (!Number.isFinite(from) || !Number.isFinite(to)) throw new HttpError(400, "from and to are unix seconds");
         return { id, bucket, points: historyOf(this.db, id, { from, to, bucket }) };
+      }],
+      [/^\/api\/wallet\/(0x[0-9a-fA-F]{40})\/loans$/, (_r, _u, m) => this.walletLoans(m[1]!.toLowerCase() as `0x${string}`)],
+      [/^\/api\/quote\/lock$/, (_r, u) => {
+        const market = marketParam(u);
+        const params = this.paramsOf(market);
+        if (!params) throw new HttpError(404, "not a Morpho market that lends USDG");
+        const wallet = walletParam(u);
+        const notional = amountParam(u, "notional");
+        if (!wallet && notional === null) throw new HttpError(400, "give a wallet (to size the lock to its loan) or a notional");
+        return lockQuote(this.client, this.board, this.reader, { market, term: termParam(u), wallet, notional }, params);
       }],
       ...this.extraRoutes,
     ];

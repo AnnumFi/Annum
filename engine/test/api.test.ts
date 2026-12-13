@@ -31,6 +31,7 @@ function chain() {
           const s = c.args![0] === id ? sim.s : { totalSupplyAssets: 0n, totalSupplyShares: 0n, totalBorrowAssets: 0n, totalBorrowShares: 0n, lastUpdate: 1n, fee: 0n };
           v = [s.totalSupplyAssets, s.totalSupplyShares, s.totalBorrowAssets, s.totalBorrowShares, s.lastUpdate, s.fee];
         } else if (c.functionName === "borrowRateView") v = sim.rate;
+        else if (c.functionName === "position") v = [0n, c.args![1] === "0x00000000000000000000000000000000000000ee" ? sim.s.totalBorrowShares : 0n, 0n];
         else if (c.functionName === "symbol") v = "NVDA";
         else if (c.functionName === "name") v = "NVIDIA";
         else if (c.functionName === "decimals") v = 18;
@@ -111,5 +112,31 @@ describe("engine API: the live rate board", () => {
     for (let i = 0; i < 605 && last === 200; i++) last = (await get("/healthz", { "x-forwarded-for": "9.9.9.9" })).status;
     expect(last).toBe(429);
     expect((await get("/healthz")).status).toBe(200); // the site's own server rendering is not counted
+  });
+});
+
+describe("engine API: lock your rate", () => {
+  it("reads a wallet's loans on the board's markets", async () => {
+    const { get, id } = await boot();
+    const r = await get("/api/wallet/0x00000000000000000000000000000000000000ee/loans");
+    expect(r.status).toBe(200);
+    expect(r.body.loans).toHaveLength(1);
+    expect(r.body.loans[0].market).toBe(id.toLowerCase());
+    expect(BigInt(r.body.loans[0].debt)).toBeGreaterThan(4_000_000_000_000n);
+    expect((await get("/api/wallet/0x12/loans")).status).toBe(404);
+  });
+
+  it("quotes a lock with real Morpho figures and says why the locked rate is not available before deployment", async () => {
+    const { get, id } = await boot();
+    const r = await get(`/api/quote/lock?market=${id}&term=30&wallet=0x00000000000000000000000000000000000000ee`);
+    expect(r.status).toBe(200);
+    expect(r.body.available).toBe(false);
+    expect(r.body.reason).toMatch(/not deployed/);
+    expect(r.body.notional).toBe(r.body.debt);
+    expect(BigInt(r.body.costAtToday)).toBeGreaterThan(0n);
+    expect(BigInt(r.body.initialMargin)).toBeGreaterThan(0n);
+    expect((await get(`/api/quote/lock?market=${id}&term=45&notional=1`)).status).toBe(400);
+    expect((await get(`/api/quote/lock?market=${id}`)).status).toBe(400);
+    expect((await get(`/api/quote/lock?market=0x${"ab".repeat(32)}&notional=5`)).status).toBe(404);
   });
 });

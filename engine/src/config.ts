@@ -22,7 +22,7 @@ export const CONTRACT_KEYS = {
   rates: "ANNUM_RATES",
   margin: "ANNUM_MARGIN",
   pools: "ANNUM_POOLS",
-  engine: "ANNUM_ENGINE",
+  swaps: "ANNUM_SWAPS",
   caps: "ANNUM_CAPS",
   orders: "ANNUM_ORDERS",
   lens: "ANNUM_LENS",

@@ -68,6 +68,38 @@ The market's history, one point per bucket (the last state in it), oldest first.
 `rate` is per second (WAD), the rate Morpho charged over the period that ended at that point; multiply by 31,536,000
 for a yearly rate. The realized rate between two points is `(i1 - i0) / i0 * 31536000 / (t1 - t0)`.
 
+## Lock your rate
+
+### `GET /api/wallet/:address/loans`
+
+The wallet's Morpho loans on every market on the board (read from the chain, kept 15 seconds per wallet).
+
+```json
+{ "wallet": "0x...", "loans": [{ "market": "0xc845...", "borrowShares": "...", "debt": "3412345678901",
+  "collateral": "...", "borrowApr": "41833308294144000", "collateralSymbol": "USDe" }] }
+```
+
+`debt` is what the wallet owes now (interest accrued to the block, rounded up as Morpho charges).
+
+### `GET /api/quote/lock?market=&term=7|30|90&wallet=|notional=`
+
+What locking a loan costs. Give `wallet` to size the lock to that wallet's loan on `market`, or `notional` (raw USDG
+units). `term` is in days (30 when absent).
+
+```json
+{ "market": "0x...", "term": 2592000, "wallet": "0x...", "debt": "3412345678901", "notional": "3412345678901",
+  "todayApr": "41833...", "avgApr": "41790...", "costAtToday": "11734...", "initialMargin": "34873...",
+  "available": true, "pool": "0x...", "lockedRate": "42500...", "fee": "560...", "lockedCost": "12480...",
+  "saving": "-746..." }
+```
+
+- `costAtToday`: the term's interest if Morpho's rate stayed where it is now. `lockedCost`: the term's interest at the
+  locked rate plus the fee. `saving` = `costAtToday - lockedCost` (negative: locking costs more than today's rate if
+  nothing changes; that is the price of certainty).
+- `available: false` with a `reason` when there is no locked rate to give: before Annum's contracts are deployed, while
+  the market is not taking new risk (the reason names it: `MarketNotOk(2)` halted, `(3)` rate model down, `(4)` average
+  not ready), or when the pool is full (`OverCapacity`). The Morpho figures are filled in either way.
+
 ## Engine
 
 ### `GET /api/health`

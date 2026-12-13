@@ -111,3 +111,15 @@ Choices made while building Annum, and why. Newest at the bottom of each section
   (all terms, both directions) may not pass `oiCapBps` (10% to start, at most 50%) of what Morpho has lent out (borrow
   side) or taken in (supply side) right now. A rate swap market far larger than the loans it is about would let swaps
   move the incentives of the underlying market; at a tenth of it they cannot.
+
+## Lock your rate
+
+- **A lock is a payer swap on the borrow rate, linked to a Morpho loan.** Linking checks on chain that the recipient
+  really owes at least the notional on that market, so a "lock" always covers a real loan. Its quote sizes the notional
+  to the loan as it is now (`AnnumLens.lockQuote` with notional 0). Net, the borrower pays Morpho's floating rate on the
+  loan and receives it back from the swap, so the cost of the term is the locked rate plus the fee.
+- **Renewal sizes itself to the loan.** A linked lock that rolls is re-sized to the debt at that moment (interest
+  added, repayments taken off); a repaid loan lets the lock end.
+- **Quotes come from the contracts** (eth_call to the lens), so a quote is exactly what a transaction in that block
+  would get. Before deployment the API still answers with the real Morpho figures (debt, today's rate, the average,
+  what the term costs at today's rate, the initial margin) and says why the locked rate is not there.
