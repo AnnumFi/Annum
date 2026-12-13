@@ -1,0 +1,57 @@
+// Names, links and the page list, in one place.
+export const SITE = {
+  name: "Annum",
+  url: (process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3400").replace(/\/$/, ""),
+  line: "Fixed rates on Robinhood Chain",
+  description: "Lock the rate of a Morpho USDG loan, or earn a fixed rate, for 7, 30 or 90 days on Robinhood Chain. Every rate quoted per annum.",
+  github: process.env.NEXT_PUBLIC_GITHUB_URL || "#",
+  x: process.env.NEXT_PUBLIC_X_URL || "#",
+  buy: process.env.NEXT_PUBLIC_BUY_URL || "",
+};
+
+/** The header's section nav. */
+export const NAV = [
+  { href: "/markets", label: "Rates" },
+  { href: "/lock", label: "Lock" },
+  { href: "/earn", label: "Earn" },
+  { href: "/caps", label: "Caps" },
+  { href: "/curve", label: "Curve" },
+  { href: "/liquidity", label: "Liquidity" },
+  { href: "/practice", label: "Practice" },
+] as const;
+
+/** Every page, grouped as the menu and the footer show them. */
+export const GROUPS = [
+  {
+    title: "Fix a rate",
+    links: [
+      { href: "/lock", label: "Lock your rate" },
+      { href: "/earn", label: "Earn a fixed rate" },
+      { href: "/caps", label: "Rate caps" },
+      { href: "/orders", label: "Limit orders" },
+      { href: "/practice", label: "Practice mode" },
+    ],
+  },
+  {
+    title: "Read the market",
+    links: [
+      { href: "/markets", label: "Rate board" },
+      { href: "/curve", label: "Rate curve" },
+      { href: "/liquidity", label: "Liquidity" },
+      { href: "/portfolio", label: "Portfolio" },
+      { href: "/token", label: "Token" },
+    ],
+  },
+  {
+    title: "The record",
+    links: [
+      { href: "/status", label: "Status" },
+      { href: "/contracts", label: "Contracts" },
+      { href: "/legal/risk", label: "Risk" },
+      { href: "/legal/terms", label: "Terms" },
+      { href: "/legal/privacy", label: "Privacy" },
+    ],
+  },
+] as const;
+
+export const NOT_LIVE = "Opens when the contracts are live";

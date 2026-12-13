@@ -2,7 +2,7 @@
   "name": "annum-monorepo",
   "private": true,
   "type": "module",
-  "workspaces": ["packages/sdk", "packages/mcp", "engine"],
+  "workspaces": ["packages/sdk", "packages/mcp", "engine", "web"],
   "engines": { "node": ">=20" },
   "scripts": {
     "build": "npm run build -w packages/sdk && npm run build -w packages/mcp",
