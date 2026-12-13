@@ -25,7 +25,8 @@ import {IMorpho} from "./interfaces/IMorpho.sol";
 ///         Both legs run until the swap is settled; settlement opens at maturity and anyone may call it.
 ///
 ///         Margin is USDG, plus listed stock tokens valued on Chainlink with a haircut. A swap needs initial margin to
-///         open and must keep maintenance margin, both a band of rate move over the time left plus a floor. Below
+///         open and must keep maintenance margin, both a band of rate move over the time left plus a floor, measured
+///         against its equity at the market (margin, result so far, the time left at the unwind rate). Below
 ///         maintenance anyone may start a liquidation auction: over `auctionDuration` the discount at which a
 ///         liquidator buys the stock margin and the bonus it earns grow from zero to their maximum, so liquidations
 ///         happen at the smallest discount someone accepts. Every swap also has a loss limit: once its loss at market
@@ -363,8 +364,12 @@ contract AnnumSwaps is AnnumAuth, ReentrancyGuard {
         v = p.margin + _earnAssets(p) + (_tokens[id].length == 0 ? 0 : SwapsExt.tokensValue(_tokens, collateral, id, assets));
     }
 
+    /// @notice What the swap is worth to its owner if it closed now at the market: margin, the result so far, the
+    ///         value of the time left at the unwind rate, less the fee for it. Health and withdrawals are measured on
+    ///         this, so a rate that moves shows in the margin at once, through the time-averaged rate.
     function equity(uint256 id) public view returns (int256) {
-        return int256(marginValue(id)) + result(id);
+        (int256 res, int256 rem, uint256 fee,) = closeValue(id);
+        return int256(marginValue(id)) + res + rem - int256(fee);
     }
 
     /// @notice A band of rate move over the time left, plus a floor; the floor alone once the term is over.

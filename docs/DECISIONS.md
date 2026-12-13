@@ -92,3 +92,13 @@ Choices made while building Annum, and why. Newest at the bottom of each section
   (supply assets, supply shares, borrow assets, borrow shares and fee).
 - The live board on that database showed the USDe market at 4.20% now, 4.20% averaged over 6 hours, 4.19% realized over
   the last day and week and 4.26% over the month, which agrees with Morpho's own figures for the market.
+- **Health is measured at the market.** A swap's equity is its margin, its result so far, plus the value of the time it
+  has left at the pool's unwind rate, less the fee to close: what it would be worth closed now. With only the result so
+  far, a jump in the rate would leave the margin looking fine while the swap already owed far more over its remaining
+  term. Because the unwind rate is built on the 6 hour average, a jump shows in equity over hours, which is the time
+  keepers have to liquidate while the margin still covers it.
+- **Liquidation is a Dutch auction.** Anyone starts it below maintenance (or a day after maturity if a swap was never
+  settled). Over `auctionDuration` (1 hour) the discount at which the liquidator buys the stock margin grows from 0 to
+  `discountMaxBps` (5%) and the bonus from 0 to `bonusMaxBps` (0.5%) of the notional, paid out of what is left. The
+  first liquidator to accept wins, so the discount is the smallest anyone accepts. The swap then closes at the market;
+  what is left goes to the owner, a shortfall is the pool's. Adding margin back above maintenance ends the auction.

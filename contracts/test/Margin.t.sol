@@ -77,8 +77,12 @@ contract MarginTest is System {
         _wait(10 days);
         assertGt(swaps.equity(payer), 2_000e6);
         assertLt(swaps.equity(receiver), 2_000e6);
-        // the receiver pays about (20% - 5%) * 10/365 * 100,000 = 411
-        assertApproxEqRel(int256(2_000e6) - swaps.equity(receiver), 411e6, 0.03e18);
+        // so far the receiver paid about (20% - 5%) * 10/365 * 100,000 = 411
+        assertApproxEqRel(-swaps.result(receiver), 411e6, 0.03e18);
+        // and at the market the 20 days left at about 20% cost about as much again
+        (, int256 rem,,) = swaps.closeValue(receiver);
+        assertApproxEqRel(-rem, 822e6, 0.05e18);
+        assertLt(swaps.equity(receiver), int256(2_000e6) + swaps.result(receiver) + rem + 1);
     }
 
     function test_healthDropsBelowMaintenanceWhenTheRateRunsAway() public {
