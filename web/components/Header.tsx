@@ -75,13 +75,13 @@ export function Header() {
   return (
     <>
       <header className={`hd${solid || open ? " solid" : ""}`} id="hd">
-        <Link className="brand" href="/" aria-label="Annum home">
+        <Link className="brand" href="/" prefetch aria-label="Annum home">
           <Mark id="logo-mark" />
         </Link>
         <div className="hd-r">
           <nav className="nav" aria-label="Primary">
             {NAV.map((n) => (
-              <Link key={n.href} href={n.href} className={on(path, n.href) ? "on" : undefined} aria-current={on(path, n.href) ? "page" : undefined}>{n.label}</Link>
+              <Link key={n.href} href={n.href} prefetch className={on(path, n.href) ? "on" : undefined} aria-current={on(path, n.href) ? "page" : undefined}>{n.label}</Link>
             ))}
           </nav>
           <button className="ic menu-b" onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-controls="menu" aria-label={open ? "Close the menu" : "Open the menu"}>
@@ -90,7 +90,7 @@ export function Header() {
           <a className="ic" href={SITE.github} aria-label="GitHub"><GitHub /></a>
           <a className="ic" href={SITE.x} aria-label="X"><XLogo /></a>
           <button className="ic" id="theme-toggle" onClick={toggleTheme} aria-label="Switch between the night and day edition"><HalfDisc /></button>
-          <Link className="buy" href="/token">Buy</Link>
+          <Link className="buy" href="/token" prefetch>Buy</Link>
         </div>
       </header>
       <div className={`menu${open ? " open" : ""}`} id="menu" hidden={!open}>
@@ -100,7 +100,7 @@ export function Header() {
               <span className="mono">{g.title}</span>
               <ul>
                 {g.links.map((l) => (
-                  <li key={l.href}><Link href={l.href} className={on(path, l.href) ? "on" : undefined} onClick={() => setOpen(false)}>{l.label}</Link></li>
+                  <li key={l.href}><Link href={l.href} prefetch className={on(path, l.href) ? "on" : undefined} onClick={() => setOpen(false)}>{l.label}</Link></li>
                 ))}
               </ul>
             </div>

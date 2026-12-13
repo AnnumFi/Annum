@@ -40,7 +40,7 @@ export function Hero({ now }: { now: number }) {
         <div className="fig seq d3">
           {top ? (
             <>
-              <div className="fig-lab mono"><span>Fig. 1 &nbsp;/&nbsp; {LABEL[key]}, live</span><span>USDG</span></div>
+              <div className="fig-lab mono"><span>Fig. 1 &nbsp;/&nbsp; {LABEL[key]}, live</span></div>
               <div className="fig-num" aria-live="polite"><span id="fig-rate" key={key} className="flick">{rate(values[key])}</span><span className="pct">%</span><span className="pa">per annum</span></div>
               <div className="terms">
                 {(Object.keys(SHORT) as Key[]).map((k) => (
@@ -56,7 +56,7 @@ export function Hero({ now }: { now: number }) {
             </>
           ) : (
             <>
-              <div className="fig-lab mono"><span>Fig. 1 &nbsp;/&nbsp; Borrow rate, live</span><span>USDG</span></div>
+              <div className="fig-lab mono"><span>Fig. 1 &nbsp;/&nbsp; Borrow rate, live</span></div>
               <p className="fig-off">The rate board is not answering right now. The figures return as soon as it does.</p>
             </>
           )}
