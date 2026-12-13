@@ -83,3 +83,12 @@ Choices made while building Annum, and why. Newest at the bottom of each section
   against the sum of every trader's result.
 - **Only registered vaults provide liquidity** (the timelock names them). Liquidity leaves only from what is free:
   the value less what the imbalance would lose in the stress move and the most open caps could pay.
+
+## Verified on the real chain
+
+- **13 December 2026, full backfill**: 1,254,150 Morpho events from block 286 to 137,066,747 read in 18 minutes from
+  the public node (667,753 accruals, 34,827 market-hours, 250 MB of SQLite). The replayed totals of all 518 USDG
+  markets were then compared with Morpho's own `market(id)` at that block: **518 of 518 equal to the unit**
+  (supply assets, supply shares, borrow assets, borrow shares and fee).
+- The live board on that database showed the USDe market at 4.20% now, 4.20% averaged over 6 hours, 4.19% realized over
+  the last day and week and 4.26% over the month, which agrees with Morpho's own figures for the market.

@@ -6,6 +6,7 @@ import { openDb } from "../src/db.js";
 import { loadConfig } from "../src/config.js";
 import { RateHistory } from "../src/morpho/history.js";
 import { checkReplay } from "../src/morpho/check.js";
+import { fillCollateral } from "../src/morpho/discover.js";
 
 const cfg = loadConfig();
 const client = makeClient();
@@ -20,6 +21,7 @@ for (;;) {
   console.log(`${new Date().toISOString().slice(11, 19)} block ${h.cursor()} of ${h.head}, ${last} events, ${behind} blocks behind`);
   if (behind <= 0n) break;
 }
+await fillCollateral({ db, client });
 console.log(`history read in ${Math.round((Date.now() - t0) / 1000)} s`);
 const report = await checkReplay(db, client, h.cursor());
 console.log(`replay check at block ${report.block}: ${report.equal} of ${report.checked} markets equal Morpho's totals`);
