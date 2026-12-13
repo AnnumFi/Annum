@@ -12,7 +12,10 @@ import { RateBoard } from "./board.js";
 import { readLoans, type MarketParams } from "annum-sdk";
 import { AnnumReader } from "./annum/reader.js";
 import { lockQuote, capQuote, earnQuote } from "./annum/quotes.js";
-import { marketParam, walletParam, amountParam, termParam, rateParam } from "./api/params.js";
+import { AnnumIndexer } from "./annum/indexer.js";
+import { recordCurve, curveOf, curveHistory, lookback, swapView, capView, walletPositions, poolsOf } from "./annum/views.js";
+import { RatePoolsAbi } from "annum-sdk";
+import { marketParam, walletParam, amountParam, termParam, rateParam, intParam, isId } from "./api/params.js";
 
 export interface Keeper {
   name: string;
@@ -58,10 +61,48 @@ export class Engine {
     this.board = new RateBoard(this.db, this.client, { minSupply: this.cfg.historyMinSupply });
     this.getLogs = getLogs;
     this.reader = new AnnumReader(this.client, this.cfg.contracts);
+    this.annum = new AnnumIndexer({ db: this.db, client: this.client, getLogs, contracts: this.cfg.contracts, startBlock: this.cfg.startBlock });
+  }
+
+  keeperStatus() {
+    return this.keepers.map((k) => {
+      const last = this.db.prepare("SELECT at, ok, detail, tx FROM keeper_runs WHERE name = ? ORDER BY at DESC LIMIT 1").get(k.name) as { at: number; ok: number; detail: string; tx: string | null } | undefined;
+      const ok = this.db.prepare("SELECT at FROM keeper_runs WHERE name = ? AND ok = 1 ORDER BY at DESC LIMIT 1").get(k.name) as { at: number } | undefined;
+      return { name: k.name, on: k.on, everySeconds: k.everyMs / 1000, lastRunAt: last?.at ?? null, lastOkAt: ok?.at ?? null, lastDetail: last?.detail ?? null, lastError: last && !last.ok ? last.detail : null };
+    });
+  }
+
+  async runKeeper(k: Keeper) {
+    const at = Math.floor(Date.now() / 1000);
+    try {
+      const r = await k.run();
+      this.db.prepare("INSERT INTO keeper_runs (name, at, ok, detail, tx) VALUES (?,?,1,?,?)").run(k.name, at, r?.detail ?? "", r?.tx ?? null);
+    } catch (e) {
+      this.db.prepare("INSERT INTO keeper_runs (name, at, ok, detail, tx) VALUES (?,?,0,?,NULL)").run(k.name, at, describeRpcError(e));
+    }
+    this.db.prepare("DELETE FROM keeper_runs WHERE at < ?").run(at - 7 * 86_400);
+  }
+
+  /** Every pool with its live figures: mid, capacity, value, free liquidity, open notional. */
+  async poolsLive() {
+    const c = this.cfg.contracts;
+    const ps = poolsOf(this.db, c.pools);
+    if (!ps.length || !c.pools) return { deployed: !!c.pools, pools: [] };
+    const fns = ["pool", "mid", "capacity", "value", "free", "imbalance"] as const;
+    const r = (await this.client.multicall({ contracts: ps.flatMap((p) => fns.map((f) => ({ address: c.pools!, abi: RatePoolsAbi, functionName: f, args: [p.id] }))) as never, allowFailure: true })) as { result?: unknown }[];
+    return json({
+      deployed: true,
+      pools: ps.map((p, i) => {
+        const g = (k: number) => r[i * fns.length + k]?.result ?? null;
+        const mid = g(1) as readonly [bigint, boolean] | null;
+        return { ...p, collateralSymbol: marketById(this.db, p.market)?.collateralSymbol ?? null, view: g(0), mid: mid?.[0] ?? null, ready: mid?.[1] ?? false, capacity: g(2), value: g(3), free: g(4), imbalance: g(5) };
+      }),
+    });
   }
 
   getLogs: RateHistory["d"]["getLogs"];
   reader!: AnnumReader;
+  annum!: AnnumIndexer;
   private loanCache = new Map<string, { at: number; body: unknown }>();
 
   paramsOf(id: string): MarketParams | null {
@@ -90,6 +131,7 @@ export class Engine {
 
   async boardOnce() {
     const b = await this.board.refresh();
+    if (this.cfg.contracts.pools) await recordCurve(this.db, this.client, this.cfg.contracts, b.at).catch(() => []);
     this.lastBoardAt = Math.floor(Date.now() / 1000);
     this.stream.send("board", { at: b.at, block: b.block, rows: b.rows.map((r) => ({ id: r.id, borrowApr: r.borrowApr, supplyApr: r.supplyApr, avgBorrowApr: r.avgBorrowApr, utilization: r.utilization })) });
     return b;
@@ -108,7 +150,8 @@ export class Engine {
       engine: { startedAt: this.startedAt, version: this.cfg.version, lastBoardAt: this.lastBoardAt, lastError: this.lastError },
       history: { throughBlock: this.history.cursor().toString(), chainHead: this.history.head?.toString() ?? null, behindBlocks: behind > 0n ? behind.toString() : "0", caughtUp: behind <= 0n, lastError: this.history.lastError },
       markets: { usdg: this.sizes.length, live: this.sizes.filter((s) => s.live).length, tracked: this.board.tracked.length },
-      keepers: this.keepers.map((k) => ({ name: k.name, on: k.on })),
+      annum: { deployed: !!this.cfg.contracts.swaps, throughBlock: this.annum.on ? this.annum.cursor().toString() : null, lastError: this.annum.lastError },
+      keepers: this.keeperStatus(),
       stream: { clients: this.stream.size },
     };
   }
@@ -183,6 +226,30 @@ export class Engine {
         if (!notional || strike === null) throw new HttpError(400, "give a notional (raw USDG units) and a strike (WAD a year)");
         return capQuote(this.board, this.reader, { market, term: termParam(u), notional, strike });
       }],
+      [/^\/api\/pools$/, () => this.poolsLive()],
+      [/^\/api\/curve$/, (_r, u) => {
+        const market = marketParam(u);
+        const row = this.board.row(market);
+        return curveOf(this.db, this.cfg.contracts, market, row ? { borrow: row.avgBorrowApr, supply: row.avgSupplyApr } : null);
+      }],
+      [/^\/api\/curve\/history$/, (_r, u) => {
+        const pool = u.searchParams.get("pool");
+        if (!isId(pool)) throw new HttpError(400, "pool is a pool id (0x and 64 hex characters)");
+        return curveHistory(this.db, pool, Number(u.searchParams.get("from") ?? 0) || 0, Number(u.searchParams.get("to") ?? 2 ** 40) || 2 ** 40);
+      }],
+      [/^\/api\/lookback$/, (_r, u) => {
+        const market = marketParam(u);
+        const row = this.board.row(market);
+        if (!row) throw new HttpError(404, "not a market on the board");
+        const days = intParam(u, "days", 30, 1, 365);
+        const notional = amountParam(u, "notional") ?? 1_000_000_000_000n;
+        const pool = this.cfg.contracts.pools ? this.reader.pool(market, "borrow", 30n * 86_400n) : null;
+        return lookback(this.db, market, days, notional, this.board.board!.at, BigInt(row.borrowIndex), pool);
+      }],
+      [/^\/api\/positions\/(\d{1,12})$/, (_r, _u, m) => swapView(this.db, this.client, this.cfg.contracts, Number(m[1]))],
+      [/^\/api\/caps\/(\d{1,12})$/, (_r, _u, m) => capView(this.db, this.client, this.cfg.contracts, Number(m[1]))],
+      [/^\/api\/wallet\/(0x[0-9a-fA-F]{40})\/positions$/, (_r, _u, m) => walletPositions(this.db, m[1]!)],
+      [/^\/api\/keepers$/, () => ({ keepers: this.keeperStatus() })],
       ...this.extraRoutes,
     ];
   }
@@ -211,7 +278,8 @@ export class Engine {
     this.loop("board", this.cfg.pollMs * 3, () => this.boardOnce());
     this.loop("history", this.cfg.pollMs, () => this.historyOnce());
     this.loop("discover", 10 * 60_000, () => this.discoverOnce());
-    for (const k of this.keepers.filter((x) => x.on)) this.loop(`keeper:${k.name}`, k.everyMs, () => k.run());
+    if (this.annum.on) this.loop("annum", this.cfg.pollMs, () => this.annum.step());
+    for (const k of this.keepers.filter((x) => x.on)) this.loop(`keeper:${k.name}`, k.everyMs, () => this.runKeeper(k));
     if (opts.api !== false) this.server = await startApi(this.cfg.port, this.cfg.host, { routes: this.routes() }, this.stream);
   }
 

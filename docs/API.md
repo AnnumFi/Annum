@@ -142,12 +142,84 @@ year), up to 25 points above it (`band`).
 - Before deployment: `available: false`, a `reason`, and `model`: the cap contract's formula applied to the
   time-averaged rate with the starting volatility. It is not a price anyone can buy at, and says so in `model.note`.
 
+## The rate curve
+
+### `GET /api/curve?market=`
+
+The market's expected rate for 7, 30 and 90 days on both sides (each term is its own pool; its mid is the
+time-averaged rate moved by what fixed-rate traders are doing), from the latest reading.
+
+```json
+{ "market": "0x...", "deployed": true, "average": { "borrow": "...", "supply": "..." },
+  "terms": [{ "days": 7, "borrow": { "pool": "0x...", "rate": "42100...", "ready": true, "at": 1797162315 },
+              "supply": { "pool": "0x...", "rate": "37300...", "ready": true, "at": 1797162315 } }, ...] }
+```
+
+Before deployment `deployed` is false and each side is null; `average` (the time-averaged borrow and supply rate) is
+always filled. The same expected rate is published on chain by `AnnumRateFeed` (one per pool, Chainlink's
+AggregatorV3 shape, 18 decimals): see CONTRACTS.md.
+
+### `GET /api/curve/history?pool=&from=&to=`
+
+One pool's expected rate over time, at most one point an hour: `{ pool, points: [{ ts, rate, ready }] }`.
+
+### `GET /api/pools`
+
+Every pool with its live figures: `{ deployed, pools: [{ id, market, side (0 borrow, 1 supply), term (seconds),
+collateralSymbol, view: { width, stress, feeRate, cash, shares, capReserve, fees, payNotional, recvNotional, ... },
+mid, ready, capacity, value, free, imbalance }] }`.
+
+## Lookback
+
+### `GET /api/lookback?market=&days=1..365&notional=`
+
+What locking `notional` (default 1,000,000 USDG) on `market` `days` ago would have saved against paying Morpho's
+floating rate since, from the real history.
+
+```json
+{ "market": "0x8b16...", "days": 30, "available": true, "from": 1794570000, "notional": "1000000000000",
+  "lockRate": "193119134078836720", "lockRateSource": "time-averaged rate", "realizedApr": "234462426805769050",
+  "floatingCost": "19321663770", "lockedCost": "15914630873", "saved": "3407032897",
+  "path": [{ "ts": 1794600000, "floating": "...", "locked": "..." }] }
+```
+
+- `lockRateSource`: Annum's 30 day pool rate at that moment when the curve history has it, otherwise the time-averaged
+  rate at that moment (before Annum existed there was no pool to lock in).
+- `path`: one point a day, the floating cost so far against the locked cost so far, for a chart.
+- `available: false` when the history does not reach back that far.
+
+## Positions
+
+### `GET /api/wallet/:address/positions`
+
+`{ wallet, positions: [...], orders: [...] }` from the indexed events: every swap (`kind: "swap"`, including locks and
+earn positions) and cap (`kind: "cap"`) the wallet holds or held, newest first, and its limit orders. A position row:
+`{ kind, id, owner, pool, pay_fixed, earn, notional, rate, fee, margin, opened_block, opened_at, maturity, status
+("open" | "ended"), ended_how (0 closed, 1 settled, 2 stopped, 3 liquidated), payout, result, rolled_to, closed_at }`.
+For a cap, `rate` is the strike and `margin` the premium paid.
+
+### `GET /api/positions/:id`
+
+One swap. While open, `live` is read from the contracts at request time: `position` (the stored swap), `equity` (what
+it is worth closed now), `maintenance`, `marginValue`, `close: { result, remaining, fee, unwindRate }` (what closing
+now realizes) and `lock` (the loan it covers, for a lock).
+
+### `GET /api/caps/:id`
+
+One cap, with `live: { cap, payoutNow, growth }` while open.
+
 ## Engine
 
 ### `GET /api/health`
 
 `{ ok, engine: { startedAt, version, lastBoardAt, lastError }, history: { throughBlock, chainHead, behindBlocks,
 caughtUp, lastError }, markets: { usdg, live, tracked }, keepers: [{ name, on }], stream: { clients } }`
+
+### `GET /api/keepers`
+
+`{ keepers: [{ name, on, everySeconds, lastRunAt, lastOkAt, lastDetail, lastError }] }`. Keepers: `poke`, `settle`,
+`liquidate`, `stop`, `orders` (the desk key) and `burn` (the bot key). Each is on only when its key and contracts are
+set.
 
 ### `GET /healthz`
 

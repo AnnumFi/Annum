@@ -170,3 +170,36 @@ describe("engine API: earn a fixed rate", () => {
     expect((await get(`/api/quote/earn?market=${id}`)).status).toBe(400);
   });
 });
+
+describe("engine API: the curve, the lookback and positions", () => {
+  it("computes what locking days ago would have saved, from the real history", async () => {
+    const { get, id } = await boot();
+    const r = await get(`/api/lookback?market=${id}&days=3&notional=1000000000000`);
+    expect(r.status).toBe(200);
+    expect(r.body.available).toBe(true);
+    expect(r.body.lockRateSource).toBe("time-averaged rate");
+    // a steady 5% market: the lock at the average then costs what floating cost
+    expect(Number(r.body.realizedApr) / 1e18).toBeCloseTo(0.05, 3);
+    const f = Number(r.body.floatingCost);
+    expect(Math.abs(Number(r.body.saved))).toBeLessThan(f * 0.01);
+    expect(r.body.path.length).toBeGreaterThan(0);
+    const far = await get(`/api/lookback?market=${id}&days=300`);
+    expect(far.body.available).toBe(false);
+    expect((await get(`/api/lookback?market=${id}&days=0`)).status).toBe(400);
+  });
+
+  it("answers the curve and positions before deployment without inventing anything", async () => {
+    const { get, id } = await boot();
+    const c = await get(`/api/curve?market=${id}`);
+    expect(c.body.deployed).toBe(false);
+    expect(c.body.terms.map((t: { days: number }) => t.days)).toEqual([7, 30, 90]);
+    expect(c.body.terms[0].borrow).toBeNull();
+    expect(c.body.average.borrow).toBeDefined();
+    expect((await get("/api/pools")).body).toEqual({ deployed: false, pools: [] });
+    expect((await get("/api/positions/1")).status).toBe(404);
+    const w = await get("/api/wallet/0x00000000000000000000000000000000000000ee/positions");
+    expect(w.body.positions).toEqual([]);
+    const k = await get("/api/keepers");
+    expect(k.body.keepers).toEqual([]);
+  });
+});

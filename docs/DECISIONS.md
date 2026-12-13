@@ -149,3 +149,20 @@ Choices made while building Annum, and why. Newest at the bottom of each section
 - **Settlement needs Morpho's liquidity.** Ending an earn position withdraws its deposit; if the market is fully
   borrowed at that moment the settlement waits (the keeper retries) and both legs keep running, so it stays fixed.
 - **Rolling re-deposits everything** less the next term's fee.
+
+## The rate curve
+
+- **Terms are pools.** 7, 30 and 90 days on each side of each listed market are separate pools with their own
+  liquidity, so each term has its own price; together they are the curve. A swap's term is fixed from the moment it
+  opens (it matures `term` seconds later), rather than all swaps sharing calendar dates: a borrower can lock at any
+  moment for exactly the term they want.
+- **The expected rate on chain** is each pool's mid, readable by any contract through `AnnumRateFeed`
+  (AggregatorV3 shape). It is computed in the block it is read and reverts while there is no price, so it never hands a
+  consumer a stale or empty number.
+- **Limit orders hold their USDG in `AnnumOrders`** (margin, the most fee accepted and a tip) and anyone may run one
+  once the pool's rate reaches the limit; Annum's keeper checks open orders every 15 seconds. The contract has no owner
+  and no settings. An order opens exactly the swap the owner would have opened (including a lock linked to the owner's
+  loan, or an earn position), and returns what the fee did not use.
+- **The lookback uses the real history**: the borrow index then and now gives exactly what floating cost; the rate a
+  lock would have had is Annum's own pool rate then when the engine has it, otherwise the time-averaged rate then (the
+  response says which).

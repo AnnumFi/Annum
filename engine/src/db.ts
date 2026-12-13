@@ -34,6 +34,28 @@ CREATE TABLE IF NOT EXISTS hourly (
   market TEXT NOT NULL, hour INTEGER NOT NULL, ts INTEGER NOT NULL, borrow_index TEXT NOT NULL, supply_index TEXT NOT NULL,
   rate TEXT NOT NULL, tba TEXT NOT NULL, tsa TEXT NOT NULL, fee TEXT NOT NULL, PRIMARY KEY (market, hour)
 );
+-- every event of Annum's own contracts, decoded (amounts as decimal strings, addresses lowercase)
+CREATE TABLE IF NOT EXISTS annum_events (
+  contract TEXT NOT NULL, name TEXT NOT NULL, tx TEXT NOT NULL, log_index INTEGER NOT NULL, block INTEGER NOT NULL,
+  ts INTEGER NOT NULL, args TEXT NOT NULL, PRIMARY KEY (tx, log_index)
+);
+CREATE INDEX IF NOT EXISTS annum_events_name ON annum_events (contract, name, block);
+-- swaps (kind 'swap') and caps (kind 'cap') as the events left them
+CREATE TABLE IF NOT EXISTS positions (
+  kind TEXT NOT NULL, id INTEGER NOT NULL, owner TEXT NOT NULL, pool TEXT NOT NULL, pay_fixed INTEGER, earn INTEGER,
+  notional TEXT NOT NULL, rate TEXT NOT NULL, fee TEXT NOT NULL, margin TEXT, opened_block INTEGER NOT NULL, opened_at INTEGER NOT NULL,
+  maturity INTEGER, status TEXT NOT NULL, ended_how INTEGER, payout TEXT, result TEXT, rolled_to INTEGER, closed_at INTEGER,
+  PRIMARY KEY (kind, id)
+);
+CREATE INDEX IF NOT EXISTS positions_owner ON positions (owner, status);
+CREATE TABLE IF NOT EXISTS orders (
+  id INTEGER PRIMARY KEY, owner TEXT NOT NULL, pool TEXT NOT NULL, kind INTEGER NOT NULL, pay_fixed INTEGER NOT NULL,
+  notional TEXT NOT NULL, limit_rate TEXT NOT NULL, expiry INTEGER NOT NULL, status TEXT NOT NULL, position_id INTEGER, placed_at INTEGER NOT NULL
+);
+-- each pool's mid (the expected rate) over time, one row per board refresh
+CREATE TABLE IF NOT EXISTS curve_points (pool TEXT NOT NULL, ts INTEGER NOT NULL, mid TEXT NOT NULL, ready INTEGER NOT NULL, PRIMARY KEY (pool, ts));
+CREATE TABLE IF NOT EXISTS keeper_runs (name TEXT NOT NULL, at INTEGER NOT NULL, ok INTEGER NOT NULL, detail TEXT, tx TEXT);
+CREATE INDEX IF NOT EXISTS keeper_runs_name ON keeper_runs (name, at);
 `;
 
 export function openDb(path: string): DB {
