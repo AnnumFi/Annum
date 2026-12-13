@@ -158,3 +158,15 @@ describe("engine API: rate caps", () => {
     expect((await get(`/api/quote/cap?market=${id}&notional=1`)).status).toBe(400);
   });
 });
+
+describe("engine API: earn a fixed rate", () => {
+  it("quotes the amount at the end, as a labelled model before deployment", async () => {
+    const { get, id } = await boot();
+    const r = await get(`/api/quote/earn?market=${id}&term=90&amount=100000000000`);
+    expect(r.status).toBe(200);
+    expect(r.body.available).toBe(false);
+    expect(BigInt(r.body.model.atEnd)).toBeGreaterThan(100_000_000_000n);
+    expect(r.body.model.note).toMatch(/not a rate/);
+    expect((await get(`/api/quote/earn?market=${id}`)).status).toBe(400);
+  });
+});

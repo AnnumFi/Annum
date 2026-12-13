@@ -136,3 +136,16 @@ Choices made while building Annum, and why. Newest at the bottom of each section
   Severo's approximation (error under 7.5e-8); the SDK computes the identical integers, checked by shared test vectors.
 - **The premium is earned evenly over the term** in the pool's value (unearned premium is held back), so liquidity
   that leaves early does not walk off with premium for risk the pool still carries.
+
+## Earn a fixed rate
+
+- **An earn position is a receiver swap on the supply rate whose margin is a Morpho deposit in the same market.** The
+  deposit earns exactly the supply index's growth, the swap pays exactly that growth away and receives the fixed rate,
+  so the end amount is the deposit plus the fixed interest to a few units of rounding (a fuzz test varies Morpho's rate
+  over the term and checks it; a fork test does it on the real USDe market with a real deposit and withdrawal). The fee
+  is taken from the amount before it is deposited. Such a position cannot fall below maintenance through rates alone.
+- **What it does not cover:** a loss of the Morpho market itself. If bad debt is written off, the deposit is worth less
+  and the swap's floating leg is floored at zero, so the loss is the lender's, as it would be in Morpho directly.
+- **Settlement needs Morpho's liquidity.** Ending an earn position withdraws its deposit; if the market is fully
+  borrowed at that moment the settlement waits (the keeper retries) and both legs keep running, so it stays fixed.
+- **Rolling re-deposits everything** less the next term's fee.

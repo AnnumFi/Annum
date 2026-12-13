@@ -1,6 +1,6 @@
 // The lock quote: a wallet's loan (or a notional), today's rate, the time-averaged rate, the rate a lock would fix and
 // what the term costs either way. Real Morpho figures always; the locked rate only from Annum's deployed pools.
-import { initialMargin, interestFor, readLoans, capPrice, DEFAULT_CAP_VOL, CAP_BAND, mulDivDown, WAD, YEAR, type MarketParams } from "annum-sdk";
+import { initialMargin, interestFor, readLoans, earnAtEnd, capPrice, DEFAULT_CAP_VOL, CAP_BAND, mulDivDown, WAD, YEAR, type MarketParams } from "annum-sdk";
 import type { PublicClient } from "viem";
 import type { RateBoard } from "../board.js";
 import { AnnumReader, NotAvailable, revertReason } from "./reader.js";
@@ -69,5 +69,20 @@ export async function capQuote(board: RateBoard, reader: AnnumReader, q: CapQuot
   } catch (e) {
     const model = avgApr === null ? null : { forward: avgApr, vol: DEFAULT_CAP_VOL, ...capPrice(q.notional, avgApr, q.strike, DEFAULT_CAP_VOL, q.term), note: "the cap contract's formula on the time-averaged rate, before any pool trades; not a price anyone can buy at" };
     return json({ ...out, available: false, reason: e instanceof NotAvailable ? e.message : revertReason(e), model, scenarios: scenarios(avgApr ?? q.strike) });
+  }
+}
+
+/** Earning a fixed rate on `amount` USDG: what goes into Morpho, the fixed rate and the exact amount at the end. */
+export async function earnQuote(board: RateBoard, reader: AnnumReader, market: `0x${string}`, term: bigint, amount: bigint) {
+  const row = board.row(market);
+  const out: Record<string, unknown> = { market, term: Number(term), amount, todaySupplyApr: row ? BigInt(row.supplyApr) : null, avgSupplyApr: row ? BigInt(row.avgSupplyApr) : null };
+  if (row) out.atTodayRate = amount + interestFor(amount, BigInt(row.supplyApr), term);
+  try {
+    const r = await reader.earnQuote(market, term, amount);
+    return json({ ...out, available: true, pool: r.pool, fee: r.fee, deposit: r.deposit, fixedRate: r.fixedRate, atEnd: r.atEnd });
+  } catch (e) {
+    const avg = row ? BigInt(row.avgSupplyApr) : null;
+    const model = avg === null ? null : { fixedRate: avg, atEnd: earnAtEnd(amount, avg, term), note: "the time-averaged supply rate before any pool trades and before the fee; not a rate anyone can lock" };
+    return json({ ...out, available: false, reason: e instanceof NotAvailable ? e.message : revertReason(e), model });
   }
 }

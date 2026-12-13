@@ -68,6 +68,20 @@ contract AnnumLens {
         uint128 rollLimit;
     }
 
+    struct EarnQuote {
+        bytes32 pool;
+        uint32 term;
+        uint256 amount;
+        uint256 fee;
+        /// what goes into Morpho and earns the fixed rate
+        uint256 deposit;
+        uint256 fixedRate;
+        /// the deposit plus the fixed interest for the term: what the position holds at maturity
+        uint256 atEnd;
+        uint256 todaySupplyApr;
+        uint256 avgSupplyApr;
+    }
+
     constructor(AnnumSwaps swaps_) {
         swaps = swaps_;
         oracle = swaps_.oracle();
@@ -113,6 +127,22 @@ contract AnnumLens {
         q.lockedCost = Math.mulDiv(q.notional, q.lockedRate * term, WAD * YEAR) + q.fee;
         q.costAtToday = Math.mulDiv(q.notional, q.todayApr * term, WAD * YEAR);
         q.initialMargin = swaps.initialMargin(q.notional, term);
+    }
+
+    /// @notice Earning a fixed rate on `amount` USDG: the fee, what is deposited, the rate and the exact amount at the
+    ///         end of the term (settled at maturity; a later settlement adds the same rate for the extra time).
+    function earnQuote(bytes32 pool, uint256 amount) external view returns (EarnQuote memory q) {
+        (bytes32 market, uint8 side, uint32 term,) = pools.info(pool);
+        require(side == 1, "not a supply-rate pool");
+        q.pool = pool;
+        q.term = term;
+        q.amount = amount;
+        uint256 fee = pools.feeFor(pool, amount, term);
+        (q.fixedRate, q.fee) = pools.quote(pool, false, amount - fee);
+        q.deposit = amount - q.fee;
+        q.atEnd = q.deposit + Math.mulDiv(q.deposit, q.fixedRate * term, WAD * YEAR);
+        (, q.todaySupplyApr,,,) = oracle.spot(market);
+        (q.avgSupplyApr,,) = oracle.twar(market, 1);
     }
 
     /// @notice A lock seen with the loan it covers.

@@ -39,3 +39,6 @@ export const interestFor = (notional: bigint, apr: bigint, duration: bigint) => 
 
 /** A pool's upfront fee: notional x feeRate a year for the duration, rounded up as RatePools does. */
 export const feeFor = (notional: bigint, feeRate: bigint, duration: bigint) => mulDivUp(notional, feeRate * duration, WAD * YEAR);
+
+/** What an earn position holds at the end of its term: the deposit plus exactly the fixed interest. */
+export const earnAtEnd = (deposit: bigint, fixedRate: bigint, term: bigint) => deposit + interestFor(deposit, fixedRate, term);

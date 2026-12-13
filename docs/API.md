@@ -100,6 +100,26 @@ units). `term` is in days (30 when absent).
   the market is not taking new risk (the reason names it: `MarketNotOk(2)` halted, `(3)` rate model down, `(4)` average
   not ready), or when the pool is full (`OverCapacity`). The Morpho figures are filled in either way.
 
+## Earn a fixed rate
+
+### `GET /api/quote/earn?market=&term=7|30|90&amount=`
+
+One USDG deposit into Morpho with its rate locked in the same transaction.
+
+```json
+{ "market": "0x...", "term": 2592000, "amount": "100000000000", "todaySupplyApr": "...", "avgSupplyApr": "...",
+  "atTodayRate": "100307...", "available": true, "pool": "0x...", "fee": "16438357", "deposit": "99983561643",
+  "fixedRate": "37100...", "atEnd": "100288..." }
+```
+
+- `deposit` = `amount` - `fee`: what goes into Morpho. `atEnd`: the deposit plus exactly the fixed interest for the
+  term, which is what the position holds at maturity whatever Morpho's rate does (to a few units of rounding). A swap
+  settled later keeps both the deposit's interest and the fixed rate for the extra time, so it stays fixed.
+- `atTodayRate`: the amount at the end if Morpho's supply rate stayed where it is now, for comparison.
+- Early exit closes at the market price: see the position routes. A loss of the Morpho market itself (bad debt
+  written off) is not covered: a rate swap fixes the rate, not the credit of the market.
+- Before deployment: `available: false` with `model` (the average supply rate, labelled as such).
+
 ## Rate caps
 
 ### `GET /api/quote/cap?market=&term=7|30|90&notional=&strike=`

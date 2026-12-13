@@ -130,6 +130,7 @@ library SwapsExt {
             n = r.cash - fee;
             if (n < r.minNotional) return (0, 0, 0, 0);
             (rate, fee) = pools.quote(r.pool, false, n);
+            n = r.cash - fee; // everything goes back in (the fee on the smaller amount is a hair lower)
         }
         if (r.rollLimit != 0 && (r.payFixed ? rate > r.rollLimit : rate < r.rollLimit)) return (0, 0, 0, 0);
         if (pools.grossNotional(r.market, r.side) + n > pools.marketCap(r.market, r.side)) return (0, 0, 0, 0);

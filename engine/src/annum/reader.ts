@@ -38,6 +38,10 @@ export class AnnumReader {
     return this.read<Record<string, unknown>>(this.c.lens, AnnumLensAbi, "lockQuote", [this.pool(market, "borrow", term), wallet ?? "0x0000000000000000000000000000000000000000", notional]);
   }
 
+  earnQuote(market: `0x${string}`, term: bigint, amount: bigint) {
+    return this.read<Record<string, bigint>>(this.c.lens, AnnumLensAbi, "earnQuote", [this.pool(market, "supply", term), amount]);
+  }
+
   capQuote(market: `0x${string}`, term: bigint, notional: bigint, strike: bigint) {
     return this.read<Record<string, bigint>>(this.c.caps, AnnumCapsAbi, "quote", [this.pool(market, "borrow", term), notional, strike]);
   }
