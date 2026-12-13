@@ -4,7 +4,7 @@ import { PageHead, SecHead } from "@/components/PageHead";
 import { EarnDesk } from "@/components/app/EarnDesk";
 import { clock } from "@/lib/data";
 
-export const metadata = { title: "Earn a fixed rate", description: "One USDG deposit into a Morpho market on Robinhood Chain with its rate locked in the same transaction, for 7, 30 or 90 days." };
+export const metadata = { title: "Earn a fixed rate", description: "One USDG deposit into a Morpho market on Robinhood Chain with its rate locked in the same transaction, for 7, 30, 90 or 180 days." };
 
 export default async function Earn({ searchParams }: { searchParams: Promise<{ market?: string }> }) {
   const { market } = await searchParams;

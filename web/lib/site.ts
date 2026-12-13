@@ -3,7 +3,7 @@ export const SITE = {
   name: "Annum",
   url: (process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3400").replace(/\/$/, ""),
   line: "Fixed rates on Robinhood Chain",
-  description: "Lock the rate of a Morpho USDG loan, or earn a fixed rate, for 7, 30 or 90 days on Robinhood Chain. Every rate quoted per annum.",
+  description: "Lock the rate of a Morpho USDG loan, or earn a fixed rate, for 7, 30, 90 or 180 days on Robinhood Chain. Every rate quoted per annum.",
   github: process.env.NEXT_PUBLIC_GITHUB_URL || "#",
   x: process.env.NEXT_PUBLIC_X_URL || "#",
   buy: process.env.NEXT_PUBLIC_BUY_URL || "",
@@ -55,3 +55,6 @@ export const GROUPS = [
 ] as const;
 
 export const NOT_LIVE = "Opens when the contracts are live";
+
+/** The terms Annum runs, in days. No pool runs longer than 180. */
+export const TERM_DAYS = [7, 30, 90, 180] as const;

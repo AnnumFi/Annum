@@ -5,11 +5,11 @@ import { useLive } from "@/components/Live";
 import { Empty, SecHead } from "@/components/PageHead";
 import { useEngine } from "@/lib/client";
 import { marketName, pct } from "@/lib/format";
-import { NOT_LIVE } from "@/lib/site";
+import { NOT_LIVE, TERM_DAYS } from "@/lib/site";
 import type { Curve } from "@/lib/types";
 import { MarketSelect } from "./Fields";
 
-/** One market's curve: the 6 hour average every pool is centred on, the three terms on both sides, and what the
+/** One market's curve: the 6 hour average every pool is centred on, the four terms on both sides, and what the
  *  market actually charged looking back. */
 export function CurveView({ initialMarket, initial }: { initialMarket: string | null; initial: Curve | null }) {
   const { board } = useLive();
@@ -34,7 +34,7 @@ export function CurveView({ initialMarket, initial }: { initialMarket: string | 
         <div className="form">
           <span className="mono hd2">The market</span>
           <MarketSelect value={market} onChange={setPicked} />
-          <p className="act-why">Each market has its own curve: six pools, one for each term on the borrow side and on the supply side. <Link className="lnk" href={`/markets/${market}`}>Open this market</Link></p>
+          <p className="act-why">Each market has its own curve: eight pools, one for each term on the borrow side and on the supply side. <Link className="lnk" href={`/markets/${market}`}>Open this market</Link></p>
         </div>
         <div className="quote">
           <span className="mono hd2">{marketName(row.collateral.symbol)}, the centre of the curve</span>
@@ -54,7 +54,7 @@ export function CurveView({ initialMarket, initial }: { initialMarket: string | 
             <table className="tbl" id="curve">
               <thead><tr><th>Term</th><th>Fixed rate to borrow</th><th>Fixed rate to lend</th></tr></thead>
               <tbody>
-                {[7, 30, 90].map((d) => {
+                {TERM_DAYS.map((d) => {
                   const t = curve?.terms.find((x) => x.days === d);
                   return (
                     <tr key={d}>
@@ -70,7 +70,7 @@ export function CurveView({ initialMarket, initial }: { initialMarket: string | 
           </div>
         ) : (
           <Empty label="Fixed rates" title="No fixed rates yet. Each term takes its price from its own pool, and the pools open when the contracts are live.">
-            <p>Once they do, this is a table of three terms and two sides: the fixed rate to borrow and the fixed rate to lend for 7, 30 and 90 days. The same numbers are published on chain by a rate feed for each pool, in the shape other contracts already read.</p>
+            <p>Once they do, this is a table of four terms and two sides: the fixed rate to borrow and the fixed rate to lend for 7, 30, 90 and 180 days. The same numbers are published on chain by a rate feed for each pool, in the shape other contracts already read.</p>
           </Empty>
         )}
       </section>

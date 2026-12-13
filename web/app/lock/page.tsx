@@ -4,7 +4,7 @@ import { PageHead, SecHead } from "@/components/PageHead";
 import { LockDesk } from "@/components/app/LockDesk";
 import { clock } from "@/lib/data";
 
-export const metadata = { title: "Lock your rate", description: "Fix the rate of a Morpho USDG loan for 7, 30 or 90 days on Robinhood Chain. The loan stays in Morpho; the lock pays or takes the difference to the floating rate." };
+export const metadata = { title: "Lock your rate", description: "Fix the rate of a Morpho USDG loan for 7, 30, 90 or 180 days on Robinhood Chain. The loan stays in Morpho; the lock pays or takes the difference to the floating rate." };
 
 export default async function Lock({ searchParams }: { searchParams: Promise<{ market?: string }> }) {
   const { market } = await searchParams;

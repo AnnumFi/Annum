@@ -22,7 +22,7 @@ export default async function Markets() {
         <section className="sec rv">
           <SecHead title="What to do with a rate" />
           <div className="cols">
-            <div><h3>Lock it.</h3><p>Borrowing on one of these markets? Fix the rate of the loan for 7, 30 or 90 days without moving it.</p><p><Link className="go" href="/lock">Lock your rate <i>&rarr;</i></Link></p></div>
+            <div><h3>Lock it.</h3><p>Borrowing on one of these markets? Fix the rate of the loan for 7, 30, 90 or 180 days without moving it.</p><p><Link className="go" href="/lock">Lock your rate <i>&rarr;</i></Link></p></div>
             <div><h3>Earn it, fixed.</h3><p>Deposit USDG into a market with its rate locked in the same transaction, and know the amount at the end.</p><p><Link className="go" href="/earn">Earn a fixed rate <i>&rarr;</i></Link></p></div>
             <div><h3>Cap it.</h3><p>Pay once and never pay above your number for the term, while keeping every lower rate.</p><p><Link className="go" href="/caps">Rate caps <i>&rarr;</i></Link></p></div>
           </div>

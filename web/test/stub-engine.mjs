@@ -46,10 +46,16 @@ function history(id) {
   return { id, bucket: "day", points };
 }
 
+// the second market is younger: its history covers 120 days, so a longer lookback covers those and says so
+const HISTORY_DAYS = { [MARKET_2]: 120 };
 function lookback(marketId, days) {
+  const covered = Math.min(days, HISTORY_DAYS[marketId] ?? 400);
+  const partial = covered < days;
   const path = [];
-  for (let i = 1; i <= days; i++) path.push({ ts: NOW - (days - i) * DAY, floating: String(i * 120_000_000), locked: String(i * 115_000_000) });
-  return { market: marketId, days, available: true, from: NOW - days * DAY, notional: "1000000000000", lockRate: pct(4.2), lockRateSource: "time-averaged rate", realizedApr: pct(4.38), floatingCost: String(days * 120_000_000), lockedCost: String(days * 115_000_000), saved: String(days * 5_000_000), path };
+  for (let i = 1; i <= covered; i++) path.push({ ts: NOW - (covered - i) * DAY, floating: String(i * 120_000_000), locked: String(i * 115_000_000) });
+  const from = NOW - covered * DAY;
+  const note = partial ? { note: `This market's history starts on ${new Date(from * 1000).toISOString().slice(0, 10)}, so this covers ${covered} days, not ${days}.` } : {};
+  return { market: marketId, days, available: true, partial, coveredDays: covered, ...note, from, notional: "1000000000000", lockRate: pct(4.2), lockRateSource: "time-averaged rate", realizedApr: pct(4.38), floatingCost: String(covered * 120_000_000), lockedCost: String(covered * 115_000_000), saved: String(covered * 5_000_000), path };
 }
 
 const NOT_DEPLOYED = "Annum's contracts are not deployed yet";
@@ -77,7 +83,7 @@ export function startStub(port = 0) {
     if ((m = p.match(/^\/api\/markets\/(0x[0-9a-f]{64})$/))) return known(m[1]) ? send(200, { market: market(known(m[1])), rate: known(m[1]), history: { from: NOW - 190 * DAY, accruals: 554_000 } }) : send(404, { error: "not found" });
     if ((m = p.match(/^\/api\/markets\/(0x[0-9a-f]{64})\/history$/))) return known(m[1]) ? send(200, history(m[1])) : send(404, { error: "not found" });
     if (p === "/api/lookback") return send(200, lookback(q.get("market"), Number(q.get("days") || 30)));
-    if (p === "/api/curve") return send(200, { market: q.get("market"), deployed: false, average: { borrow: pct(4.27), supply: pct(3.84) }, terms: [7, 30, 90].map((days) => ({ days, borrow: null, supply: null })) });
+    if (p === "/api/curve") return send(200, { market: q.get("market"), deployed: false, average: { borrow: pct(4.27), supply: pct(3.84) }, terms: [7, 30, 90, 180].map((days) => ({ days, borrow: null, supply: null })) });
     if (p === "/api/pools") return send(200, { deployed: false, pools: [] });
     if (p === "/api/vaults") return send(200, { deployed: false, vaults: [] });
     if (p === "/api/burns") return send(200, { deployed: false, token: null, burns: [] });

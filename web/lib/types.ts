@@ -75,6 +75,11 @@ export interface Lookback {
   market: string;
   days: number;
   available: boolean;
+  /** true when the market's history is shorter than `days`: the figures cover `coveredDays` from `from` */
+  partial?: boolean;
+  coveredDays?: number;
+  note?: string;
+  reason?: string;
   from?: number;
   notional?: string;
   lockRate?: string;

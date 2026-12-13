@@ -34,7 +34,7 @@ export function Hero({ now }: { now: number }) {
       <div className="col">
         <div className="mast mono seq d1"><span>Vol. 01 &nbsp;No. {String(new Date(now * 1000).getUTCMonth() + 1).padStart(2, "0")}</span></div>
         <h1><span className="ln"><span>A rate that</span></span><span className="ln"><span><em>holds still.</em></span></span></h1>
-        <p className="deck seq d2">Borrowing and lending rates on Morpho move with every block. Annum fixes yours for <b>7, 30 or 90 days</b>, without moving your loan. One number, quoted per annum.</p>
+        <p className="deck seq d2">Borrowing and lending rates on Morpho move with every block. Annum fixes yours for <b>7, 30, 90 or 180 days</b>, without moving your loan. One number, quoted per annum.</p>
         <div className="ctas seq d3"><Link className="cta pri" href="/lock">Lock your rate <i>&rarr;</i></Link><Link className="cta" href="/earn">Earn a fixed rate</Link></div>
 
         <div className="fig seq d3">

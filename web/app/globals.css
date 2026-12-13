@@ -231,7 +231,7 @@ p{max-width:36em}
 .fn li{counter-increment:f;display:grid;grid-template-columns:26px 1fr;font-size:13.5px;line-height:1.5;color:var(--mute);padding:12px 0;border-bottom:1px solid var(--line)}
 .fn li::before{content:counter(f);font-family:var(--mono);font-size:10.5px;color:var(--ink);padding-top:2px}
 .fn li b{color:var(--ink);font-weight:500}
-.curve3{display:grid;grid-template-columns:repeat(3,1fr);margin-top:96px;border-top:1px solid var(--ink)}
+.curve3{display:grid;grid-template-columns:repeat(4,1fr);margin-top:96px;border-top:1px solid var(--ink)}
 .curve3>div{padding:16px 0 0}
 .curve3>div+div{padding-left:28px;border-left:1px solid var(--line)}
 .curve3 .v{font-family:var(--serif);font-size:clamp(62px,9.4vw,160px);line-height:.85;letter-spacing:-.045em;margin-top:26px;font-variant-numeric:lining-nums}
@@ -428,8 +428,12 @@ h1{letter-spacing:-.035em;line-height:1}
 /* calmer figures: no oversized numbers anywhere */
 .pull-n{font-size:clamp(64px,8vw,128px)}
 .caps-n{font-size:clamp(72px,10vw,168px)}
-.curve3 .v{font-size:clamp(44px,5.6vw,92px)}
-@media (max-width:820px){.pull-n{font-size:16vw}.caps-n{font-size:20vw}.curve3 .v{font-size:10vw;letter-spacing:-.03em}}
+.curve3 .v{font-size:clamp(40px,4.4vw,76px)}
+@media (max-width:820px){.pull-n{font-size:16vw}.caps-n{font-size:20vw}.curve3 .v{font-size:10vw;letter-spacing:-.03em}
+  /* four terms sit two by two on a phone */
+  .curve3{grid-template-columns:repeat(2,1fr)}
+  .curve3>div:nth-child(odd){padding-left:0;border-left:0}
+  .curve3>div:nth-child(n+3){margin-top:26px;border-top:1px solid var(--line)}}
 
 /* ═════════ ATMOSPHERE ═════════
    No flat black or white anywhere. Every surface takes its tone from the photos:

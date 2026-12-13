@@ -7,9 +7,9 @@ import { Hero } from "@/components/home/Hero";
 import { Rail } from "@/components/home/Rail";
 import { Sentence } from "@/components/home/Sentence";
 import { clock, getBoard, getHistory, getLookback } from "@/lib/data";
-import { compact, rate, usdg } from "@/lib/format";
+import { compact, dateShort, rate, usdg } from "@/lib/format";
 import { realizedSeries, wadToPct } from "@/lib/series";
-import { SITE } from "@/lib/site";
+import { SITE, TERM_DAYS } from "@/lib/site";
 
 export const metadata = { alternates: { canonical: SITE.url + "/" } };
 
@@ -19,16 +19,16 @@ export default async function Home() {
   const board = await getBoard();
   const now = clock();
   const top = board.rows[0] ?? null;
-  const [history, look7, look30, look90] = top
-    ? await Promise.all([getHistory(top.id, now - 91 * 86_400), getLookback(top.id, 7), getLookback(top.id, 30), getLookback(top.id, 90)])
-    : [null, null, null, null];
+  const [history, look7, look30, look90, look180] = top
+    ? await Promise.all([getHistory(top.id, now - 91 * 86_400), getLookback(top.id, 7), getLookback(top.id, 30), getLookback(top.id, 90), getLookback(top.id, 180)])
+    : [null, null, null, null, null];
   const series = history ? realizedSeries(history.points).map((p) => p.apr) : [];
   const lo = series.length ? Math.min(...series) : null;
   const hi = series.length ? Math.max(...series) : null;
   const lent = board.rows.reduce((s, r) => s + BigInt(r.borrowed), 0n);
   const sym = top?.collateral.symbol ?? null;
   const lock90 = look90?.available && look90.lockRate ? look90 : null;
-  const looks = [look7, look30, look90];
+  const looks = [look7, look30, look90, look180];
   const paid = looks.map((l) => (l?.available && l.realizedApr ? l.realizedApr : null));
   const paidMax = Math.max(...paid.map((p) => wadToPct(p) ?? 0), 0.0001);
 
@@ -172,11 +172,11 @@ export default async function Home() {
               </ol>
             </div>
 
-            <Boundary label="The three terms">
+            <Boundary label="The four terms">
               <div className="curve3 rv">
-                {[7, 30, 90].map((d, i) => (
+                {TERM_DAYS.map((d, i) => (
                   <div key={d}>
-                    <span className="mono mute">Past {d} days</span>
+                    <span className="mono mute">{looks[i]?.partial ? `Past ${looks[i]!.coveredDays} days` : `Past ${d} days`}</span>
                     <div className="v">{paid[i] ? rate(paid[i]) : "n/a"}</div>
                     <div className="step" style={{ ["--w" as string]: paid[i] ? Math.max(0.12, ((wadToPct(paid[i]) ?? 0) / paidMax) * 0.88).toFixed(2) : 0.12 }}></div>
                   </div>
@@ -184,7 +184,7 @@ export default async function Home() {
               </div>
             </Boundary>
             <div className="under-b rv">
-              <p className="figcap"><b>Fig. 6</b>What borrowers on the {sym ?? "largest"} market actually paid over the last 7, 30 and 90 days, per annum. The rate curve looks the other way: one price for each term ahead, each from its own pool. It opens with the contracts.</p>
+              <p className="figcap"><b>Fig. 6</b>What borrowers on the {sym ?? "largest"} market actually paid over the last 7, 30, 90 and 180 days, per annum.{look180?.partial ? ` Its history starts on ${dateShort(look180.from ?? 0)}, so the last figure covers ${look180.coveredDays} days, not 180.` : ""} The rate curve looks the other way: one price for each term ahead, each from its own pool. It opens with the contracts.</p>
               <p className="figcap"><Link className="go" href="/curve">See the curve <i>&rarr;</i></Link></p>
             </div>
 
@@ -196,8 +196,8 @@ export default async function Home() {
               </div>
               <div className="vault">
                 <h3>Vaults behind the pools.</h3>
-                <div className="tick"><span>3<small>Terms served</small></span><span>9<small>Pools at most</small></span><span>10%<small>Kept idle</small></span></div>
-                <p>One deposit spreads across the 7, 30 and 90 day pools. Every fixed rate is quoted against that liquidity. Vaults open with the contracts.</p>
+                <div className="tick"><span>4<small>Terms served</small></span><span>9<small>Pools at most</small></span><span>10%<small>Kept idle</small></span></div>
+                <p>One deposit spreads across the 7, 30, 90 and 180 day pools. Every fixed rate is quoted against that liquidity. Vaults open with the contracts.</p>
               </div>
             </div>
           </section>

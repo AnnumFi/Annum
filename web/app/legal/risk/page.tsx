@@ -9,7 +9,7 @@ const PARTS: Part[] = [
     title: "Margin and liquidation",
     body: (
       <>
-        <p>A lock is a swap, and a swap is backed by margin. To open, you post about 1% of the loan for a 30 day lock (10% a year for the term, plus 0.2%), in USDG or in stock tokens.</p>
+        <p>A lock is a swap, and a swap is backed by margin. To open, you post about 1% of the loan for a 30 day lock and about 5% for a 180 day one (10% a year for the term, plus 0.2%), in USDG or in stock tokens. The longer the term, the further the same move in Morpho&apos;s rate carries the swap&apos;s worth, because it counts for every day left.</p>
         <p><b>What can go wrong:</b> you pay a fixed rate and receive the floating one. If Morpho&apos;s rate falls well below your fixed rate, the swap owes more and more for the time it has left. Its worth is measured as if it were closed right now at the market.</p>
         <p><b>When that worth drops below the maintenance margin</b> (6% a year for the time left, plus 0.1%), anyone may start a liquidation. It is a one hour auction: a discount on your stock margin and a bonus for the liquidator both grow from zero, so the first to accept takes the smallest cut the market will bear. The swap is then closed at the market. What is left goes back to you. You can lose the whole margin.</p>
         <p><b>What you can do:</b> add margin at any time, which ends an auction once you are back above maintenance. Set a loss limit, so the swap is closed for a small tip once its loss reaches your number, before it gets as far as liquidation. Or close it yourself at the market.</p>

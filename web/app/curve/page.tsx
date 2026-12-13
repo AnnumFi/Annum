@@ -4,7 +4,7 @@ import { CurveView } from "@/components/app/CurveView";
 import { getBoard, getCurve, getPools } from "@/lib/data";
 import { compact, marketName, pct } from "@/lib/format";
 
-export const metadata = { title: "Rate curve", description: "The expected Morpho USDG rate for 7, 30 and 90 days on Robinhood Chain, one pool per term, and what each market actually charged looking back." };
+export const metadata = { title: "Rate curve", description: "The expected Morpho USDG rate for 7, 30, 90 and 180 days on Robinhood Chain, one pool per term, and what each market actually charged looking back." };
 
 export default async function CurvePage({ searchParams }: { searchParams: Promise<{ market?: string }> }) {
   const { market } = await searchParams;
@@ -15,8 +15,8 @@ export default async function CurvePage({ searchParams }: { searchParams: Promis
   return (
     <main id="main" className="pg plate">
       <div className="pg-in">
-        <PageHead kicker="Rate curve" side="7, 30 and 90 days" title={<>A price for <em>each stretch of time.</em></>}>
-          <p className="deck">Each term is its own pool with its own price. Side by side, the three prices are a rate curve: what the market expects Morpho&apos;s rate to average over the next week, month and quarter.</p>
+        <PageHead kicker="Rate curve" side="7, 30, 90 and 180 days" title={<>A price for <em>each stretch of time.</em></>}>
+          <p className="deck">Each term is its own pool with its own price. Side by side, the four prices are a rate curve: what the market expects Morpho&apos;s rate to average over the next week, month, quarter and half year.</p>
         </PageHead>
         <Boundary label="The curve"><CurveView initialMarket={first} initial={curve} /></Boundary>
         <section className="sec rv">

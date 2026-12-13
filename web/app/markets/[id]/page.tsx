@@ -8,7 +8,7 @@ import { clock, getCurve, getHistory, getLookback, getMarket } from "@/lib/data"
 import { compact, dateLong, marketName, num, pct, rate } from "@/lib/format";
 import { EXPLORER } from "annum-sdk";
 import { realizedSeries } from "@/lib/series";
-import { NOT_LIVE } from "@/lib/site";
+import { NOT_LIVE, TERM_DAYS } from "@/lib/site";
 
 const ID = /^0x[0-9a-f]{64}$/;
 
@@ -91,7 +91,7 @@ export default async function MarketPage({ params }: { params: Promise<{ id: str
         </section>
 
         <section className="sec rv">
-          <SecHead title="The curve on this market" side="7, 30 and 90 days" />
+          <SecHead title="The curve on this market" side="7, 30, 90 and 180 days" />
           <Boundary label="The curve">
             {curve?.deployed ? (
               <div className="tbl-w">
@@ -99,7 +99,7 @@ export default async function MarketPage({ params }: { params: Promise<{ id: str
                   <thead><tr><th>Term</th><th>Fixed borrow rate</th><th>Fixed supply rate</th></tr></thead>
                   <tbody>
                     <tr><td className="nm">6 hour average<small>What every pool is centred on</small></td><td className="big">{pct(curve?.average.borrow ?? row?.avgBorrowApr)}</td><td className="big">{pct(curve?.average.supply ?? row?.avgSupplyApr)}</td></tr>
-                    {[7, 30, 90].map((d) => {
+                    {TERM_DAYS.map((d) => {
                       const t = curve?.terms.find((x) => x.days === d);
                       return (
                         <tr key={d}>

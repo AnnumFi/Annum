@@ -3,7 +3,7 @@ import { Boundary } from "@/components/Boundary";
 import { PageHead, SecHead } from "@/components/PageHead";
 import { CapDesk } from "@/components/app/CapDesk";
 
-export const metadata = { title: "Rate caps", description: "Pay once, and for 7, 30 or 90 days never pay above your number on a Morpho USDG loan, while keeping every lower rate." };
+export const metadata = { title: "Rate caps", description: "Pay once, and for 7, 30, 90 or 180 days never pay above your number on a Morpho USDG loan, while keeping every lower rate." };
 
 export default async function Caps({ searchParams }: { searchParams: Promise<{ market?: string }> }) {
   const { market } = await searchParams;

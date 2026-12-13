@@ -3,6 +3,7 @@ import { useState } from "react";
 import { initialMargin, interestFor } from "annum-sdk";
 import { useLive } from "@/components/Live";
 import { dateShort, parseAmount, rate, usdg } from "@/lib/format";
+import { TERM_DAYS } from "@/lib/site";
 
 const fmt = (digits: string) => (digits ? Number(digits).toLocaleString("en-US") : "");
 
@@ -38,7 +39,7 @@ export function Sentence({ now }: { now: number }) {
         />{" "}
         USDG on Morpho and want it fixed for{" "}
         <span className="opt" id="term-opt" role="group" aria-label="Term in days">
-          {[7, 30, 90].map((d, i) => (
+          {TERM_DAYS.map((d, i) => (
             <span key={d} style={{ display: "contents" }}>
               {i ? <i>/</i> : null}
               <button className={d === term ? "on" : undefined} aria-pressed={d === term} onClick={() => { setTerm(d); setFlick((f) => f + 1); }}>{d}</button>

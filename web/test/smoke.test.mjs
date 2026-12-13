@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { spawn, execFileSync } from "node:child_process";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { startStub, MARKET, UNKNOWN_MARKET } from "./stub-engine.mjs";
+import { startStub, MARKET, MARKET_2, UNKNOWN_MARKET } from "./stub-engine.mjs";
 import { launch, open, evaluate, hasChrome } from "./cdp.mjs";
 
 const WEB = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -199,6 +199,34 @@ test("the pages show the engine's real figures", async () => {
   for (const w of ["0x9d53d5e3bd5e8d4cbfa6db1ca238aea02e651010", "0x5fc5360d0400a0fd4f2af552add042d716f1d168", "RateOracle", "AnnumBurnPot", "4663"]) assert.ok(contracts.includes(w), `the contracts page lacks ${w}`);
 });
 
+test("every term picker and every list of terms has 7, 30, 90 and 180 days, and nothing says three terms", async () => {
+  const TERMS = [7, 30, 90, 180];
+  for (const p of ["/lock", "/earn", "/caps", "/orders", "/practice"]) {
+    const { html } = await get(p);
+    // every segmented control on the page; the term picker is the one that starts at 7 days
+    const segs = html.split('class="seg"').slice(1).map((b) => [...b.slice(0, b.indexOf("</span>")).matchAll(/>(\d+)<small>days?<\/small><\/button>/g)].map((m) => Number(m[1])));
+    const days = segs.find((d) => d[0] === 7 && d.includes(90)) ?? [];
+    assert.deepEqual(days, TERMS, `${p}: the term picker offers ${days.join(", ")}`);
+  }
+  const home = (await get("/")).html;
+  const text = seen(home);
+  assert.ok(text.includes("Annum fixes yours for 7, 30, 90 or 180 days"), "the hero names all four terms");
+  // the buttons just after each picker's id (nothing else with a button follows them closely)
+  const pick = (id) => { const at = home.indexOf(`id="${id}"`); return [...home.slice(at, at + 1500).replace(/<!-- -->/g, "").matchAll(/<button[^>]*>(\d+)(?: d)?<\/button>/g)].map((m) => Number(m[1])); };
+  assert.deepEqual(pick("term-opt"), TERMS, "the homepage sentence offers every term");
+  assert.deepEqual(pick("earn-opt"), TERMS, "the homepage ledger offers every term");
+  for (const d of TERMS) assert.ok(text.includes(`Past ${d} days`), `the homepage's Fig. 6 lacks the past ${d} days`);
+  assert.ok(text.includes("over the last 7, 30, 90 and 180 days") && text.includes("4 Terms served") && text.includes("7, 30, 90 and 180 day pools"), "the homepage's figures name four terms");
+  assert.ok(seen((await get("/curve")).html).includes("7, 30, 90 and 180 days"), "the curve page names four terms");
+  assert.ok(seen((await get(`/markets/${MARKET}`)).html).includes("7, 30, 90 and 180 days"), "the market page names four terms");
+  assert.match((await get("/")).html, /<meta name="description" content="[^"]*7, 30, 90 or 180 days/, "the site's description");
+  for (const p of PAGES) {
+    const t = seen((await get(p)).html);
+    const stale = t.match(/7, 30 (or|and) 90\b|three terms|the three prices|365 day/i);
+    assert.equal(stale, null, `${p} still says "${stale && stale[0]}"`);
+  }
+});
+
 test("before deployment contract buttons are disabled with a plain reason, and empty lists say why", async () => {
   for (const [p, label] of [["/lock", "Lock this rate"], ["/earn", "Deposit at a fixed rate"], ["/caps", "Buy this cap"], ["/orders", "Place the order"], ["/liquidity", "Deposit into the vault"], ["/token", "Buy on Pons"]]) {
     const { html } = await get(p);
@@ -296,6 +324,30 @@ test("practice mode starts with 25,000, opens a position against the live rate a
   assert.equal(await evaluate(page, `document.querySelectorAll('#practice-open-list tbody tr').length`), 0);
   const end = Number((await balance()).replace(/,/g, ""));
   assert.ok(end > 24_990 && end < 25_000, `closing returned the balance to ${end}`);
+  // a 180 day lock on 10,000: the margin (10% a year over 180 days plus 0.2%: 513.150685) and the fee (9.863014)
+  await evaluate(page, `[...document.querySelectorAll('.seg button')].find((b) => b.textContent === '180days').click()`);
+  await wait(300);
+  await evaluate(page, `document.getElementById('practice-open').click()`);
+  await wait(500);
+  const after180 = Number((await balance()).replace(/,/g, ""));
+  assert.ok(Math.abs(end - 523.013699 - after180) <= 0.011, `a 180 day lock takes its margin and fee: ${end} to ${after180}`);
+  assert.match(await evaluate(page, `document.querySelector('#practice-open-list tbody tr').textContent`), /180 days/);
+  const long = JSON.parse(await evaluate(page, `localStorage.getItem('annum-practice-v1')`)).positions.find((p) => p.days === 180);
+  assert.equal(long.maturity - long.openedAt, 180 * 86_400, "it ends 180 days after it opened");
+  await page.done();
+});
+
+test("a lookback longer than a market's history covers what there is and says so", { skip: !hasChrome() && "Chrome is not installed" }, async () => {
+  const page = await open(chrome, `${SITE}/markets/${MARKET_2}`, { scale: 1 });
+  await evaluate(page, `[...document.querySelectorAll('.tabs button')].find((b) => b.textContent === '180 days ago').click()`);
+  let note = "";
+  for (let i = 0; i < 20 && !note; i++) {
+    await wait(300);
+    note = await evaluate(page, `document.getElementById('lookback-short')?.textContent || ''`);
+  }
+  assert.match(note, /so these figures cover the 120 days since, not 180\./);
+  assert.match(await evaluate(page, `document.body.innerText`), /Had you locked 180 days ago/i);
+  assert.deepEqual(page.logs, []);
   await page.done();
 });
 

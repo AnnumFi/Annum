@@ -3,6 +3,7 @@ import { useState } from "react";
 import { interestFor } from "annum-sdk";
 import { useLive } from "@/components/Live";
 import { dateLong, rate, usdg } from "@/lib/format";
+import { TERM_DAYS } from "@/lib/site";
 
 const DEPOSIT = 100_000_000_000n;
 
@@ -19,7 +20,7 @@ export function EarnLedger({ now }: { now: number }) {
       <div className="row">
         <span>Term</span>
         <span className="opt" id="earn-opt" role="group" aria-label="Deposit term in days">
-          {[7, 30, 90].map((d) => (
+          {TERM_DAYS.map((d) => (
             <button key={d} className={d === term ? "on" : undefined} aria-pressed={d === term} onClick={() => setTerm(d)}>{d} d</button>
           ))}
         </span>

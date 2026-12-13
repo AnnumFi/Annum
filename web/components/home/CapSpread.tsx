@@ -50,7 +50,7 @@ export function CapSpread({ series, symbol }: { series: number[]; symbol: string
         <p className="figcap"><b>Fig. 5</b>{d ? `The last ninety days of the borrow rate on the ${symbol ?? "largest"} market, against a cap. Over your number, the dotted part is paid for you, up to 25 points above it. Under it, you keep the lower rate.` : "When floating goes over your number, the part above it is paid for you, up to 25 points above it. Under it, you keep the lower rate."}</p>
       </figure>
       <div className="caps-g rv">
-        <div><h3>Pick a number.</h3><p>The highest rate you are willing to pay on your Morpho loan, for 7, 30 or 90 days.</p></div>
+        <div><h3>Pick a number.</h3><p>The highest rate you are willing to pay on your Morpho loan, for 7, 30, 90 or 180 days.</p></div>
         <div><h3>Pay once.</h3><p>One premium, up front. No margin, no top ups, nothing else to watch.</p></div>
         <div><h3>Keep the lows.</h3><p>If rates fall you pay the lower floating rate. A cap can pay you. It never asks you for more.</p></div>
         <div>

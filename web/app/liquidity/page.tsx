@@ -5,7 +5,7 @@ import { VaultDesk } from "@/components/app/VaultDesk";
 import { getVaults } from "@/lib/data";
 import { compact, fixed, pct, shortAddr, usdg } from "@/lib/format";
 
-export const metadata = { title: "Liquidity", description: "Liquidity vaults stand behind Annum's rate pools on Robinhood Chain: USDG spread across the 7, 30 and 90 day pools, taking fees, cap premiums and the pools' side of every swap." };
+export const metadata = { title: "Liquidity", description: "Liquidity vaults stand behind Annum's rate pools on Robinhood Chain: USDG spread across the 7, 30, 90 and 180 day pools, taking fees, cap premiums and the pools' side of every swap." };
 
 export default async function Liquidity() {
   const { deployed, vaults } = await getVaults();

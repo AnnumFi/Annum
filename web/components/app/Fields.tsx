@@ -2,6 +2,7 @@
 import type { ReactNode } from "react";
 import { useLive } from "@/components/Live";
 import { marketName, rate } from "@/lib/format";
+import { TERM_DAYS } from "@/lib/site";
 
 export function Field({ label, help, children }: { label: string; help?: ReactNode; children: ReactNode }) {
   return (
@@ -44,7 +45,7 @@ export function Terms({ value, onChange, label = "Term" }: { value: number; onCh
   return (
     <Group label={label}>
       <span className="seg">
-        {[7, 30, 90].map((d) => (
+        {TERM_DAYS.map((d) => (
           <button key={d} type="button" className={d === value ? "on" : undefined} aria-pressed={d === value} onClick={() => onChange(d)}>{d}<small>days</small></button>
         ))}
       </span>
