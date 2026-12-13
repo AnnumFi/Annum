@@ -107,3 +107,7 @@ Choices made while building Annum, and why. Newest at the bottom of each section
   open-interest cap take it, and the USDG left after settlement (less the new fee) plus its stock margin covers the
   initial margin. Stock margin moves to the new swap. If any of that fails the swap simply ends and everything is
   credited to the holder; a roll never fails a settlement.
+- **Open interest is capped to the Morpho market it is on**: the gross notional of every pool on one market and side
+  (all terms, both directions) may not pass `oiCapBps` (10% to start, at most 50%) of what Morpho has lent out (borrow
+  side) or taken in (supply side) right now. A rate swap market far larger than the loans it is about would let swaps
+  move the incentives of the underlying market; at a tenth of it they cannot.
