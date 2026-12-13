@@ -179,3 +179,20 @@ Choices made while building Annum, and why. Newest at the bottom of each section
   the idle buffer is more than 2% of the vault's value off target.
 - **Withdrawals come from idle USDG, then from each pool's free liquidity.** What backs open swaps and caps stays until
   they end; `maxWithdraw` says how much can leave right now, and the vault data API shows it.
+
+## Safety
+
+- **The circuit breaker lives in RateOracle.status** and stops new risk (new swaps, caps, rolls, limit orders, liquidity
+  leaving a pool) when: the guardian halted the market; Morpho's rate model does not answer; the market's collateral
+  oracle does not answer (Morpho can then take no borrows or liquidations there: the market is in effect paused); the
+  rate at this moment is more than `maxJump` (15 points to start, bounds 5 to 100) from the time-averaged rate; or the
+  supply index fell (a loss written off) within the last day. Closing, settling, adding margin and liquidating never
+  depend on it, so nobody is ever locked in a position by it.
+- **Every swap has a loss limit**: the margin posted unless the owner sets another (never zero). Once the loss at the
+  market reaches it, anyone may close the swap for a small tip (1 USDG to start, at most 5) and the owner keeps the rest.
+- **48 hours for every rule change.** AnnumTimelock owns every contract with an owner and cannot be set below 48 hours.
+  Every rule's bounds are constants in the contracts, so even a queued call cannot set a fee, a margin or a band outside
+  them (a test queues a 50% fee and watches it fail after the wait). There are no upgradeable proxies: what is deployed
+  is what runs. The guardian (a separate wallet) can only make things safer at once: halt a market, stop a pool taking
+  trades, pause a margin token or a vault's deposits; it can lift its own halts.
+- **AnnumOrders, AnnumRateFeed and AnnumLens have no owner at all.**
