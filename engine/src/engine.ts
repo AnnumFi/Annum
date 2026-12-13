@@ -16,6 +16,7 @@ import { AnnumIndexer } from "./annum/indexer.js";
 import { recordCurve, curveOf, curveHistory, lookback, swapView, capView, walletPositions, poolsOf } from "./annum/views.js";
 import { RatePoolsAbi } from "annum-sdk";
 import { recordVaults, vaultView, vaultHistory } from "./annum/vaults.js";
+import { recordChecks, uptime, CHECK_EVERY_S } from "./uptime.js";
 import { marketParam, walletParam, amountParam, termParam, rateParam, intParam, isId } from "./api/params.js";
 
 export interface Keeper {
@@ -82,6 +83,17 @@ export class Engine {
       this.db.prepare("INSERT INTO keeper_runs (name, at, ok, detail, tx) VALUES (?,?,0,?,NULL)").run(k.name, at, describeRpcError(e));
     }
     this.db.prepare("DELETE FROM keeper_runs WHERE at < ?").run(at - 7 * 86_400);
+  }
+
+  /** One status check for the uptime history. */
+  checkOnce(at = Math.floor(Date.now() / 1000)) {
+    const h = this.health();
+    const sources = [
+      { name: "rate board", ok: this.lastBoardAt !== null && at - this.lastBoardAt < 120 },
+      { name: "rate history", ok: h.history.caughtUp && !this.history.lastError },
+      ...(this.annum.on ? [{ name: "annum contracts", ok: !this.annum.lastError }] : []),
+    ];
+    recordChecks(this.db, { ok: h.ok, sources, keepers: h.keepers.map((k) => ({ name: k.name, on: k.on, lastError: k.lastError })) }, at);
   }
 
   /** Every pool with its live figures: mid, capacity, value, free liquidity, open notional. */
@@ -179,6 +191,8 @@ export class Engine {
     return [
       [/^\/healthz$/, () => ({ ok: true })],
       [/^\/api\/health$/, () => this.health()],
+      [/^\/api\/status$/, () => this.health()],
+      [/^\/api\/uptime$/, (_r, u) => uptime(this.db, Math.floor(Date.now() / 1000), intParam(u, "hours", 24, 1, 168))],
       [/^\/api\/markets$/, (_r, u) => {
         const all = u.searchParams.get("all") === "1";
         const list = [...this.sizes].sort((a, b) => (b.state.totalSupplyAssets > a.state.totalSupplyAssets ? 1 : b.state.totalSupplyAssets < a.state.totalSupplyAssets ? -1 : 0));
@@ -296,6 +310,7 @@ export class Engine {
     this.loop("board", this.cfg.pollMs * 3, () => this.boardOnce());
     this.loop("history", this.cfg.pollMs, () => this.historyOnce());
     this.loop("discover", 10 * 60_000, () => this.discoverOnce());
+    this.loop("checks", CHECK_EVERY_S * 1000, async () => this.checkOnce());
     if (this.annum.on) this.loop("annum", this.cfg.pollMs, () => this.annum.step());
     for (const k of this.keepers.filter((x) => x.on)) this.loop(`keeper:${k.name}`, k.everyMs, () => this.runKeeper(k));
     if (opts.api !== false) this.server = await startApi(this.cfg.port, this.cfg.host, { routes: this.routes() }, this.stream);

@@ -56,6 +56,9 @@ CREATE TABLE IF NOT EXISTS orders (
 CREATE TABLE IF NOT EXISTS curve_points (pool TEXT NOT NULL, ts INTEGER NOT NULL, mid TEXT NOT NULL, ready INTEGER NOT NULL, PRIMARY KEY (pool, ts));
 -- each vault's share price over time (assets per 1e12 share units, i.e. one whole share), one row per board refresh
 CREATE TABLE IF NOT EXISTS vault_points (vault TEXT NOT NULL, ts INTEGER NOT NULL, assets TEXT NOT NULL, supply TEXT NOT NULL, price TEXT NOT NULL, PRIMARY KEY (vault, ts));
+-- one row a minute for the engine, each data source and each keeper that is on: did its status check pass
+CREATE TABLE IF NOT EXISTS checks (at INTEGER NOT NULL, kind TEXT NOT NULL, name TEXT NOT NULL, ok INTEGER NOT NULL, PRIMARY KEY (kind, name, at));
+CREATE INDEX IF NOT EXISTS checks_at ON checks (at);
 CREATE TABLE IF NOT EXISTS keeper_runs (name TEXT NOT NULL, at INTEGER NOT NULL, ok INTEGER NOT NULL, detail TEXT, tx TEXT);
 CREATE INDEX IF NOT EXISTS keeper_runs_name ON keeper_runs (name, at);
 `;
