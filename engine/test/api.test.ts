@@ -201,6 +201,8 @@ describe("engine API: the curve, the lookback and positions", () => {
     expect(w.body.positions).toEqual([]);
     expect((await get("/api/vaults")).body).toEqual({ deployed: false, vaults: [] });
     expect((await get("/api/vaults/0x00000000000000000000000000000000000000ee")).status).toBe(404);
+    expect((await get("/api/burns")).body).toEqual({ deployed: false, token: null, burns: [] });
+    expect((await get("/api/contracts")).body.deployed).toBe(false);
     const k = await get("/api/keepers");
     expect(k.body.keepers).toEqual([]);
   });

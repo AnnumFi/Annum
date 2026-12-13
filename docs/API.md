@@ -237,6 +237,30 @@ One cap, with `live: { cap, payoutNow, growth }` while open.
 
 `{ vault, points: [{ ts, assets, supply, price }] }`, at most one point an hour.
 
+## The token
+
+### `GET /api/burns?limit=1..500`
+
+The public burn log.
+
+```json
+{ "deployed": true, "pot": "0x...", "token": "0x...", "totalSupply": "993400000000000000000000000",
+  "potBalance": "12000000000000000",
+  "totals": { "burned": "6600000000000000000000000", "ethSpent": "41000000000000000", "burns": "12",
+              "lastBurnAt": "1797160000", "since": "1797000000" },
+  "next": { "ethToSpend": "12000000000000000", "at": "1797161800", "ready": false, "tokensHeld": "0" },
+  "burns": [{ "n": 12, "tx": "0x...", "block": 137000000, "ts": 1797160000, "caller": "0x...",
+              "ethSpent": "3000000000000000", "tokensBurned": "500000000000000000000000", "onCurve": false }] }
+```
+
+`token` is null until the token is set in the pot after its launch; before the pot is deployed `deployed` is false.
+Every burn lowers `totalSupply` by exactly `tokensBurned` (the pot checks it).
+
+### `GET /api/contracts`
+
+`{ chainId, deployed, contracts: { timelock, rates, margin, pools, swaps, caps, orders, lens, splitter, burnPot,
+vaults: [...], feeds: [...] }, startBlock }`: every Annum address the engine knows (null until deployed).
+
 ## Engine
 
 ### `GET /api/health`

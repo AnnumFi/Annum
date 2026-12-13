@@ -17,6 +17,7 @@ import { recordCurve, curveOf, curveHistory, lookback, swapView, capView, wallet
 import { RatePoolsAbi } from "annum-sdk";
 import { recordVaults, vaultView, vaultHistory } from "./annum/vaults.js";
 import { recordChecks, uptime, CHECK_EVERY_S } from "./uptime.js";
+import { burnsView } from "./annum/burns.js";
 import { marketParam, walletParam, amountParam, termParam, rateParam, intParam, isId } from "./api/params.js";
 
 export interface Keeper {
@@ -281,6 +282,8 @@ export class Engine {
         if (!this.cfg.contracts.vaults.includes(v as `0x${string}`)) return undefined;
         return vaultHistory(this.db, v, Number(u.searchParams.get("from") ?? 0) || 0);
       }],
+      [/^\/api\/contracts$/, () => ({ chainId: 4663, deployed: !!this.cfg.contracts.swaps, contracts: this.cfg.contracts, startBlock: this.cfg.startBlock.toString() })],
+      [/^\/api\/burns$/, (_r, u) => burnsView(this.db, this.client, this.cfg.contracts, intParam(u, "limit", 100, 1, 500))],
       [/^\/api\/keepers$/, () => ({ keepers: this.keeperStatus() })],
       ...this.extraRoutes,
     ];

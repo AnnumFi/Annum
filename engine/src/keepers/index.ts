@@ -5,6 +5,7 @@ import { USDG } from "annum-sdk";
 import type { Engine } from "../engine.js";
 import { makeSigner } from "./wallet.js";
 import { pokeKeeper, settleKeeper, liquidationKeeper, stopKeeper, ordersKeeper, vaultKeeper } from "./desk.js";
+import { burnKeeper } from "./burn.js";
 
 export function installKeepers(engine: Engine): void {
   const c = engine.cfg.contracts;
@@ -15,4 +16,6 @@ export function installKeepers(engine: Engine): void {
   engine.keepers.push(stopKeeper(engine.client, k, engine.db, c));
   engine.keepers.push(ordersKeeper(engine.client, k, engine.db, c));
   engine.keepers.push(vaultKeeper(engine.client, k, c, (engine.cfg.usdg ?? USDG) as `0x${string}`));
+  const bot = engine.cfg.botKey ? makeSigner(engine.cfg.botKey, engine.client) : null;
+  engine.keepers.push(burnKeeper(engine.client, bot, c.burnPot, c.splitter));
 }
