@@ -2,12 +2,11 @@
 // the chain left them. Reads from the deployment block (ANNUM_START_BLOCK) to the head with the same range rules as the
 // rate history; a restart resumes from its cursor.
 import { decodeEventLog, type Abi, type Log, type PublicClient } from "viem";
-import { AnnumSwapsAbi, AnnumCapsAbi, ANNUM_ABIS } from "annum-sdk";
+import { AnnumSwapsAbi, AnnumCapsAbi, AnnumPositionsAbi, AnnumVaultAbi, AnnumOrdersAbi, RatePoolsAbi, RateOracleAbi, MarginAssetsAbi, AnnumTimelockAbi, AnnumSplitterAbi, AnnumBurnPotAbi } from "annum-sdk";
 import { getLogsSplit, describeRpcError, type GetLogs } from "../chain/client.js";
 import { getMeta, setMeta, type DB } from "../db.js";
 import type { Contracts } from "../config.js";
 
-const ALL_EVENTS = Object.values(ANNUM_ABIS).flatMap((abi) => (abi as readonly { type: string }[]).filter((x) => x.type === "event")) as unknown as Abi;
 const ZERO = "0x0000000000000000000000000000000000000000";
 
 export interface AnnumIndexerDeps {
@@ -44,6 +43,25 @@ export class AnnumIndexer {
     if (c.caps && !this.capToken) this.capToken = ((await this.d.client.readContract({ address: c.caps, abi: AnnumCapsAbi, functionName: "positions" })) as string).toLowerCase() as `0x${string}`;
   }
 
+  /** Each contract's events are decoded with its own ABI: an ERC-20 and an ERC-721 Transfer share a topic but not a
+   *  layout. */
+  abiOf(address: string): Abi | null {
+    const c = this.d.contracts;
+    const a = address.toLowerCase();
+    if (a === c.swaps) return AnnumSwapsAbi as Abi;
+    if (a === c.caps) return AnnumCapsAbi as Abi;
+    if (a === c.pools) return RatePoolsAbi as Abi;
+    if (a === c.rates) return RateOracleAbi as Abi;
+    if (a === c.margin) return MarginAssetsAbi as Abi;
+    if (a === c.orders) return AnnumOrdersAbi as Abi;
+    if (a === c.timelock) return AnnumTimelockAbi as Abi;
+    if (a === c.splitter) return AnnumSplitterAbi as Abi;
+    if (a === c.burnPot) return AnnumBurnPotAbi as Abi;
+    if (a === this.swapToken || a === this.capToken) return AnnumPositionsAbi as Abi;
+    if (c.vaults.includes(a as `0x${string}`)) return AnnumVaultAbi as Abi;
+    return null;
+  }
+
   addresses(): `0x${string}`[] {
     const c = this.d.contracts;
     return [c.rates, c.margin, c.pools, c.swaps, c.caps, c.orders, c.timelock, c.splitter, c.burnPot, this.swapToken, this.capToken, ...c.vaults].filter((x): x is `0x${string}` => !!x);
@@ -78,8 +96,10 @@ export class AnnumIndexer {
 
   apply(l: Log, ts: number): number {
     let ev: { eventName: string; args: Record<string, unknown> };
+    const abi = this.abiOf(l.address);
+    if (!abi) return 0;
     try {
-      ev = decodeEventLog({ abi: ALL_EVENTS, data: l.data, topics: l.topics as never }) as never;
+      ev = decodeEventLog({ abi, data: l.data, topics: l.topics as never }) as never;
     } catch {
       return 0; // an event this engine does not know is kept out rather than guessed at
     }

@@ -9,13 +9,14 @@ import { burnKeeper } from "./burn.js";
 
 export function installKeepers(engine: Engine): void {
   const c = engine.cfg.contracts;
-  const k = engine.cfg.keeperKey ? makeSigner(engine.cfg.keeperKey, engine.client) : null;
+  const url = engine.cfg.rpcUrls[0]!;
+  const k = engine.cfg.keeperKey ? makeSigner(engine.cfg.keeperKey, engine.client, url) : null;
   engine.keepers.push(pokeKeeper(engine.client, k, c));
   engine.keepers.push(settleKeeper(engine.client, k, engine.db, c));
   engine.keepers.push(liquidationKeeper(engine.client, k, engine.db, c, (engine.cfg.usdg ?? USDG) as `0x${string}`));
   engine.keepers.push(stopKeeper(engine.client, k, engine.db, c));
   engine.keepers.push(ordersKeeper(engine.client, k, engine.db, c));
   engine.keepers.push(vaultKeeper(engine.client, k, c, (engine.cfg.usdg ?? USDG) as `0x${string}`));
-  const bot = engine.cfg.botKey ? makeSigner(engine.cfg.botKey, engine.client) : null;
+  const bot = engine.cfg.botKey ? makeSigner(engine.cfg.botKey, engine.client, url) : null;
   engine.keepers.push(burnKeeper(engine.client, bot, c.burnPot, c.splitter));
 }

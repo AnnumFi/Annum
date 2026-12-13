@@ -3,6 +3,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { rpcUrls } from "./chain/client.js";
 
 export const ENGINE_DIR = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -55,6 +56,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
     /** history is kept for markets with at least this much USDG supplied (raw units); others are listed only */
     historyMinSupply: BigInt(env.ANNUM_HISTORY_MIN_SUPPLY || "1000000000"),
     version: env.ANNUM_VERSION || "dev",
+    /** the nodes, in order; keepers sign and send through the first, the same node everything else reads */
+    rpcUrls: rpcUrls(env),
     /** USDG's address; only a rehearsal on a local chain sets it */
     usdg: env.ANNUM_USDG && isAddr(env.ANNUM_USDG) ? env.ANNUM_USDG.toLowerCase() : null,
   };

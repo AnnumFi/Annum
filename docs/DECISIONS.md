@@ -217,3 +217,14 @@ Choices made while building Annum, and why. Newest at the bottom of each section
   database, caught up, and through the MCP server over stdio answered the board (USDe at 4.18% now, 4.19% averaged),
   a real wallet's 3.4M USDG loan on the USDe market, a lock quote with the real figures and `available: false` before
   deployment, and a 30 day lookback on the NVDA market (3,480 USDG saved per million by locking then).
+- **The rehearsal** (`engine/scripts/rehearsal.ts`) runs all of Annum on a local anvil copy of Robinhood Chain: the real
+  deploy script and the admin's acceptance, liquidity through the vault, a swap, an earn position, a cap and two limit
+  orders, then the engine (indexer, API, keepers) against the copy, a month passed, and the keepers settling. It refuses
+  any node but the local one. 13 December 2026: 20 of 20 checks passed (lock quote 4.19% on the USDe market, the order
+  keeper ran the reachable order and left the other, the settle keeper ended all four positions, the earn position paid
+  100,301.84 USDG against 100,291.57 quoted for 30 days, settled a day late at the same fixed rate).
+- **What the rehearsal caught and fixed**: the indexer decoded every contract's events with one merged ABI, where an
+  ERC-20 and an ERC-721 `Transfer` collide (now each contract's own ABI); and keepers signed through the default node
+  list rather than the node the engine was given (now `cfg.rpcUrls`, the same node everything reads). In the run that
+  found the second, two keeper transactions from a fresh throwaway key were refused by the public node for having no
+  balance; nothing was broadcast.

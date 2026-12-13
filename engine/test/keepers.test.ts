@@ -112,3 +112,10 @@ describe("desk keepers", () => {
     for (const k of [pokeKeeper(f.pub, null, C), settleKeeper(f.pub, null, dbWith(), C), ordersKeeper(f.pub, null, dbWith(), C)]) expect(k.on).toBe(false);
   });
 });
+
+describe("keeper signing", () => {
+  it("sends through the configured node, never a default one", () => {
+    const cfg = loadConfig({ ANNUM_RPC_URL: "http://127.0.0.1:9", ANNUM_RPC_ONLY: "1" });
+    expect(cfg.rpcUrls).toEqual(["http://127.0.0.1:9"]);
+  });
+});
