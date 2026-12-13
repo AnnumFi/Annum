@@ -1,0 +1,61 @@
+// Engine settings, all from the environment. Contract addresses come either one by one (ANNUM_ENGINE, ...) or from an
+// address file written by the deploy scripts (ANNUM_ADDRESSES_FILE=contracts/broadcast/mainnet.env).
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+export const ENGINE_DIR = join(dirname(fileURLToPath(import.meta.url)), "..");
+
+export function parseEnvFile(text: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const line of text.split("\n")) {
+    const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*?)\s*$/);
+    if (m) out[m[1]!] = m[2]!.replace(/^["']|["']$/g, "");
+  }
+  return out;
+}
+
+const isAddr = (s: string | undefined): s is string => !!s && /^0x[0-9a-fA-F]{40}$/.test(s);
+
+export const CONTRACT_KEYS = {
+  timelock: "ANNUM_TIMELOCK",
+  rates: "ANNUM_RATES",
+  margin: "ANNUM_MARGIN",
+  pools: "ANNUM_POOLS",
+  engine: "ANNUM_ENGINE",
+  caps: "ANNUM_CAPS",
+  orders: "ANNUM_ORDERS",
+  lens: "ANNUM_LENS",
+  splitter: "ANNUM_SPLITTER",
+  burnPot: "ANNUM_BURN_POT",
+} as const;
+
+export type Contracts = { [K in keyof typeof CONTRACT_KEYS]: `0x${string}` | null } & { vaults: `0x${string}`[]; feeds: `0x${string}`[] };
+
+export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
+  const file = env.ANNUM_ADDRESSES_FILE && existsSync(env.ANNUM_ADDRESSES_FILE) ? parseEnvFile(readFileSync(env.ANNUM_ADDRESSES_FILE, "utf8")) : {};
+  const pick = (k: string) => {
+    const v = env[k] || file[k];
+    return isAddr(v) ? (v.toLowerCase() as `0x${string}`) : null;
+  };
+  const list = (k: string) => (env[k] || file[k] || "").split(",").map((s) => s.trim()).filter(isAddr).map((s) => s.toLowerCase() as `0x${string}`);
+  const contracts = Object.fromEntries(Object.entries(CONTRACT_KEYS).map(([k, v]) => [k, pick(v)])) as Contracts;
+  contracts.vaults = list("ANNUM_VAULTS");
+  contracts.feeds = list("ANNUM_FEEDS");
+  return {
+    contracts,
+    /** where the indexer starts on Annum's own contracts (their deployment block) */
+    startBlock: BigInt(env.ANNUM_START_BLOCK || file.ANNUM_START_BLOCK || "0"),
+    dbPath: env.ANNUM_DB_PATH || join(ENGINE_DIR, "data", "annum.sqlite"),
+    port: Number(env.PORT || 8788),
+    host: env.ANNUM_HOST || "0.0.0.0",
+    pollMs: Math.max(1000, Number(env.ANNUM_POLL_MS || 5000)),
+    keeperKey: env.ANNUM_KEEPER_KEY || "",
+    botKey: env.ANNUM_BOT_KEY || "",
+    /** history is kept for markets with at least this much USDG supplied (raw units); others are listed only */
+    historyMinSupply: BigInt(env.ANNUM_HISTORY_MIN_SUPPLY || "1000000000"),
+    version: env.ANNUM_VERSION || "dev",
+  };
+}
+
+export type Config = ReturnType<typeof loadConfig>;
