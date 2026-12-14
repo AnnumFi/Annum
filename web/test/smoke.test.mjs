@@ -143,7 +143,7 @@ test("every nav anchor exists and every internal link leads to a page", async ()
   }
 });
 
-test("the chrome is the same on every page: wordmark, section nav, GitHub and X, Buy, the edition toggle, the menu, a footer", async () => {
+test("the chrome is the same on every page: wordmark, section nav, GitHub and X, Launch app, the edition toggle, the menu, a footer", async () => {
   for (const p of PAGES) {
     const { html } = await get(p);
     const header = html.slice(html.indexOf("<header"), html.indexOf("</header>"));
@@ -152,7 +152,7 @@ test("the chrome is the same on every page: wordmark, section nav, GitHub and X,
     for (const href of ["/markets", "/lock", "/earn", "/caps", "/curve", "/liquidity", "/practice"]) assert.ok(header.includes(`href="${href}"`), `${p}: the nav lacks ${href}`);
     assert.match(header, /<a class="ic" href="#" aria-label="GitHub"/, `${p}: GitHub icon`);
     assert.match(header, /<a class="ic" href="#" aria-label="X"/, `${p}: X icon`);
-    assert.match(header, /class="buy" href="\/token"/, `${p}: Buy`);
+    assert.match(header, /class="buy" href="\/lock"[^>]*>Launch app</, `${p}: Launch app`);
     assert.ok(header.includes('id="theme-toggle"'), `${p}: the edition toggle`);
     assert.ok(header.includes('aria-controls="menu"'), `${p}: the menu button`);
     assert.ok(html.includes('<footer class="ft"'), `${p}: the footer`);
@@ -190,8 +190,8 @@ test("the pages show the engine's real figures", async () => {
   const head = (await get("/")).html;
   const hd = head.slice(head.indexOf("<header"), head.indexOf("</header>"));
   const order = ['aria-label="GitHub"', 'aria-label="X"', 'id="theme-toggle"', 'class="buy"'].map((k) => hd.indexOf(k));
-  assert.deepEqual(order, [...order].sort((a, b) => a - b), "GitHub, X, the edition toggle, then Buy");
-  assert.ok(hd.lastIndexOf("<a ") === hd.indexOf('<a class="buy"'), "Buy is the last item in the header");
+  assert.deepEqual(order, [...order].sort((a, b) => a - b), "GitHub, X, the edition toggle, then Launch app");
+  assert.ok(hd.lastIndexOf("<a ") === hd.indexOf('<a class="buy"'), "Launch app is the last item in the header");
   const board = seen((await get("/markets")).html);
   for (const w of ["TESTA / USDG", "TESTB / USDG", "4.25%", "6.50%", "4.27%", "$225.0M", "518"]) assert.ok(board.includes(w), `the board lacks ${w}`);
   const market = seen((await get(`/markets/${MARKET}`)).html);
