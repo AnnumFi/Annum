@@ -30,7 +30,7 @@ The SDK wraps every route (see SDK.md); a site can call the SDK or the routes di
 Until Annum's contracts are deployed, every route still answers: the board, markets, history, loans and lookback are
 real Morpho data; quotes say `available: false` with a reason (and a clearly labelled `model` where one makes sense);
 the curve, pools, positions, vaults and burns say `deployed: false` or return empty lists. A site shows those as empty
-states, never as sample data.
+states, never as made-up data.
 
 ## Rates
 

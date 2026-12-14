@@ -44,6 +44,14 @@ export const GROUPS = [
     ],
   },
   {
+    title: "Builders",
+    links: [
+      { href: "/docs/sdk", label: "SDK" },
+      { href: "/docs/mcp", label: "MCP server" },
+      { href: "/docs/api", label: "API" },
+    ],
+  },
+  {
     title: "The record",
     links: [
       { href: "/status", label: "Status" },
@@ -53,6 +61,14 @@ export const GROUPS = [
       { href: "/legal/privacy", label: "Privacy" },
     ],
   },
+] as const;
+
+/** The menu on a wide screen, where the header links already show the main pages: only what they do not. */
+export const MENU_WIDE = [
+  { title: "Your desk", links: [{ href: "/portfolio", label: "Portfolio" }, { href: "/orders", label: "Limit orders" }] },
+  { title: "Builders", links: [{ href: "/docs/sdk", label: "SDK" }, { href: "/docs/mcp", label: "MCP server" }, { href: "/docs/api", label: "API" }] },
+  { title: "The record", links: [{ href: "/status", label: "Status" }, { href: "/contracts", label: "Contracts" }] },
+  { title: "Legal", links: [{ href: "/legal/risk", label: "Risk" }, { href: "/legal/terms", label: "Terms" }, { href: "/legal/privacy", label: "Privacy" }] },
 ] as const;
 
 export const NOT_LIVE = "Opens when the contracts are live";

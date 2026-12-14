@@ -61,7 +61,7 @@ const seen = (html) => html.replace(/<!-- -->/g, "").replace(/<script[\s\S]*?<\/
 // the long dash and the en dash, by their code points
 const LONG_DASH = new RegExp("[" + String.fromCharCode(0x2014, 0x2013) + "]");
 
-const PAGES = ["/", "/markets", `/markets/${MARKET}`, "/lock", "/earn", "/caps", "/curve", "/orders", "/portfolio", "/liquidity", "/token", "/status", "/contracts", "/practice", "/legal/terms", "/legal/privacy", "/legal/risk"];
+const PAGES = ["/", "/markets", `/markets/${MARKET}`, "/lock", "/earn", "/caps", "/curve", "/orders", "/portfolio", "/liquidity", "/token", "/status", "/contracts", "/practice", "/legal/terms", "/legal/privacy", "/legal/risk", "/docs/sdk", "/docs/mcp", "/docs/api"];
 const HOSTILE = ["/nope", "/markets/0x123", "/markets/" + "zz".repeat(33), `/markets/${UNKNOWN_MARKET}`, `/markets/${MARKET.toUpperCase()}`, `/markets/${MARKET}/extra`, "/legal/nope", "/.env", "/markets/%00", "/lock/..%2f..%2fetc%2fpasswd", "/api/engine/state", "/api/engine/wallet/0x123/loans", "/api/engine/markets/0x123", "/api/engine/..%2f..%2fetc%2fpasswd", "/api/engine/board/extra", "/wp-admin", "/admin"];
 
 test("every page answers 200 with its own title", async () => {
@@ -283,10 +283,10 @@ test("on a phone no page is wider than the screen, nothing logs an error, and th
       assert.equal(await evaluate(page, `document.getElementById('menu').hidden`), true, `${p}: the menu starts closed`);
       await evaluate(page, `document.querySelector('.menu-b').click()`);
       await wait(400);
-      const m = JSON.parse(await evaluate(page, `(() => { const m = document.getElementById('menu'); const r = m.getBoundingClientRect(); return JSON.stringify({ hidden: m.hidden, links: m.querySelectorAll('a').length, w: r.width, top: r.top, expanded: document.querySelector('.menu-b').getAttribute('aria-expanded') }); })()`));
+      const m = JSON.parse(await evaluate(page, `(() => { const m = document.getElementById('menu'); const r = m.getBoundingClientRect(); return JSON.stringify({ hidden: m.hidden, links: [...m.querySelectorAll('a')].filter((a) => a.offsetParent).length, w: r.width, top: r.top, expanded: document.querySelector('.menu-b').getAttribute('aria-expanded') }); })()`));
       assert.equal(m.hidden, false, `${p}: the menu opens`);
       assert.equal(m.expanded, "true");
-      assert.equal(m.links, 15, `${p}: the menu lists every page`);
+      assert.equal(m.links, 18, `${p}: the menu lists every page`);
       assert.equal(m.w, 390, `${p}: the menu spans the screen`);
     }
     await page.done();

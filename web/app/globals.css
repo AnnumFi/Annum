@@ -646,7 +646,7 @@ input,select,textarea{font:inherit;color:inherit}
 .tok .ctas{margin-top:26px}
 
 /* Footer: the page list in three columns, then the own-risk line */
-.ft-in{grid-template-columns:1.5fr 1fr 1fr 1fr .7fr}
+.ft-in{grid-template-columns:1.4fr 1fr 1fr 1fr 1fr .7fr}
 .ft .brand+p{margin-top:14px;max-width:24em}
 .ft ul{grid-template-columns:1fr;gap:7px}
 .ft-b{max-width:1400px;margin:0 auto;padding:0 40px}
@@ -840,7 +840,7 @@ input,select,textarea{font:inherit;color:inherit}
 @media (max-width:1180px){
   .menu-in{padding:28px 28px 38px;gap:0 32px}
   .pg-in{padding:0 28px 110px}
-  .ft-in{grid-template-columns:1fr 1fr 1fr .7fr;gap:36px 32px}
+  .ft-in{grid-template-columns:repeat(5,1fr);gap:36px 32px}
   .ft-in>div:first-child{grid-column:1/-1}
   .ft-b{padding:0 28px}
   .desk>.form{padding-right:32px}
@@ -975,4 +975,26 @@ html.theme-vt::view-transition-old(root),html.theme-vt::view-transition-new(root
    homepage costs one screen's work, not eleven. The earn chapter is left out: its plate photo reaches past its box. */
 main .ch:not(#earn){content-visibility:auto;contain-intrinsic-size:auto 1400px}
 /* the menu does not repeat the pages that are already in the header links while those links are on screen */
-@media (min-width:1181px){.menu li.in-nav{display:none}}
+.menu-in.wide{grid-template-columns:repeat(4,1fr)}
+.menu-in.full{display:none}
+@media (max-width:1180px){
+  .menu-in.wide{display:none}
+  .menu-in.full{display:grid;grid-template-columns:repeat(2,1fr);gap:8px 40px}
+  .menu-in.full>div{padding-top:14px}
+  .menu-in.full li a{font-size:21px;padding:11px 0}
+}
+@media (max-width:560px){.menu-in.full{grid-template-columns:1fr;gap:0}}
+/* the builder guides */
+.ic-code{font-family:var(--mono);font-size:.84em;padding:1px 5px;background:var(--bg2);border:1px solid var(--line);color:var(--ink);word-break:break-word}
+.doc-code{margin-top:18px;border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:14px 0 16px;overflow-x:auto}
+.doc-code .mono{display:block;color:var(--mute);margin-bottom:8px}
+.doc-code pre{white-space:pre;font-size:12.5px;line-height:1.7;color:var(--ink)}
+.doc-tbl{margin-top:18px;overflow-x:auto}
+.doc-tbl table{width:100%;border-collapse:collapse;font-size:14.5px}
+.doc-tbl th{font-family:var(--mono);font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;font-weight:400;color:var(--mute);text-align:left;padding:10px 18px 10px 0;border-bottom:1px solid var(--ink)}
+.doc-tbl td{text-align:left;vertical-align:top;padding:11px 18px 11px 0;border-bottom:1px solid var(--line);color:var(--mute);line-height:1.5}
+.doc-tbl td:first-child{white-space:nowrap;color:var(--ink)}
+.prose article{min-width:0}
+.doc-ul{margin:12px 0 0 1.1em}
+.doc-ul li{margin-top:6px}
+.doc-h3{font-size:19px;font-weight:500;margin-top:26px;letter-spacing:-.01em}

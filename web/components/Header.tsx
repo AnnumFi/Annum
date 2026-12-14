@@ -2,11 +2,10 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { GROUPS, NAV, SITE } from "@/lib/site";
+import { GROUPS, MENU_WIDE, NAV, SITE } from "@/lib/site";
 import { GitHub, HalfDisc, Mark, XLogo } from "./Icons";
 
 const on = (path: string, href: string) => path === href || path.startsWith(href + "/");
-const IN_NAV = new Set<string>(NAV.map((n) => n.href));
 
 /** The full-width header: wordmark top left, section nav, the menu, GitHub and X, the edition toggle, and Buy last. */
 export function Header() {
@@ -95,18 +94,21 @@ export function Header() {
         </div>
       </header>
       <div className={`menu${open ? " open" : ""}`} id="menu" hidden={!open}>
-        <nav className="menu-in" aria-label="All pages">
-          {GROUPS.map((g) => (
-            <div key={g.title}>
-              <span className="mono">{g.title}</span>
-              <ul>
-                {g.links.map((l) => (
-                  <li key={l.href} className={IN_NAV.has(l.href) ? "in-nav" : undefined}><Link href={l.href} prefetch className={on(path, l.href) ? "on" : undefined} onClick={() => setOpen(false)}>{l.label}</Link></li>
-                ))}
-              </ul>
-            </div>
-          ))}
-        </nav>
+        {/* a wide screen shows the header links, so its menu holds only the rest; a narrow one lists every page */}
+        {([["menu-in wide", MENU_WIDE, "More pages"], ["menu-in full", GROUPS, "All pages"]] as const).map(([cls, groups, label]) => (
+          <nav key={cls} className={cls} aria-label={label}>
+            {groups.map((g) => (
+              <div key={g.title}>
+                <span className="mono">{g.title}</span>
+                <ul>
+                  {g.links.map((l) => (
+                    <li key={l.href}><Link href={l.href} prefetch className={on(path, l.href) ? "on" : undefined} onClick={() => setOpen(false)}>{l.label}</Link></li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </nav>
+        ))}
       </div>
     </>
   );
