@@ -1,0 +1,11 @@
+# Leak scan: gitleaks' default rules. Public token, feed and market addresses (0x and 40 hex) and the practice
+# mode's storage key are not secrets. A private key is 64 hex, so it is never matched by the address rule.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "public addresses and fixed names"
+regexes = [
+  '''0x[0-9a-fA-F]{40}''',
+  '''annum-practice-v1''',
+]
