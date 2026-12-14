@@ -203,7 +203,7 @@ arithmetic in exact integers that match the contracts, and unsigned transactions
 ```ts
 import { Annum, parseUsdg } from "annum-sdk";
 
-const annum = new Annum({ engineUrl: "https://annum.fun/api/engine" });
+const annum = new Annum({ engineUrl: "https://annumfi.fun/api/engine" });
 const board = await annum.board();                       // every live Morpho USDG market, largest first
 const quote = await annum.quoteLock({ market: board.rows[0].id, term: 30, notional: parseUsdg("25000") });
 const txs = await annum.prepareLock(order);              // for the user's own wallet to sign
@@ -213,7 +213,7 @@ const txs = await annum.prepareLock(order);              // for the user's own w
 the transactions. It never holds a key and never sends anything.
 
 ```json
-{ "mcpServers": { "annum": { "command": "npx", "args": ["-y", "annum-mcp"], "env": { "ANNUM_ENGINE_URL": "https://annum.fun/api/engine" } } } }
+{ "mcpServers": { "annum": { "command": "npx", "args": ["-y", "annum-mcp"], "env": { "ANNUM_ENGINE_URL": "https://annumfi.fun/api/engine" } } } }
 ```
 
 **API**: the engine's public routes, all read only: the rate board, full history from Morpho's first block, the curve,
