@@ -969,3 +969,8 @@ input,select,textarea{font:inherit;color:inherit}
 /* Switching edition: everything changes at once under one crossfade of the screen, so nothing eases on its own */
 .theme-snap *,.theme-snap *::before,.theme-snap *::after{transition:none!important}
 html.theme-vt::view-transition-old(root),html.theme-vt::view-transition-new(root){animation-duration:.55s;animation-timing-function:cubic-bezier(.4,0,.2,1)}
+/* $ANNUM beside the logo, and the token's launch state */
+.brand .tk{font-size:11px;letter-spacing:.18em;color:var(--mute);transition:color .2s}
+.brand:hover .tk{color:var(--ink)}
+.tk-st{font-weight:600;color:var(--ink)}
+@media (max-width:420px){.brand .tk{font-size:10px;letter-spacing:.12em}}

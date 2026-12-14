@@ -14,11 +14,15 @@ export default async function Token() {
   return (
     <main id="main" className="pg plate">
       <div className="pg-in">
-        <PageHead kicker="Token" side="$ANNUM" title={<>Bought back, <em>then burned.</em></>}>
-          <p className="deck">The Annum token launches on Pons on Robinhood Chain. ANNUM is bought back and burned through a contract with no owner. This page is the burn log: every burn, as the chain recorded it.</p>
+        <PageHead kicker="Token" side={live ? "$ANNUM · Live" : "$ANNUM · Not launched yet"} title={<>Bought back, <em>then burned.</em></>}>
+          {live ? (
+            <p className="deck">$ANNUM is live on Pons on Robinhood Chain. It is bought back and burned through a contract with no owner. This page is the burn log: every burn, as the chain recorded it.</p>
+          ) : (
+            <p className="deck"><b className="tk-st">Not launched yet.</b> $ANNUM launches on Pons on Robinhood Chain. Once it is live, it is bought back and burned through a contract with no owner, and every burn shows up here as the chain recorded it.</p>
+          )}
           <div className="act">
             {live && SITE.buy ? <a className="cta pri" href={SITE.buy} target="_blank" rel="noopener noreferrer">Buy on Pons <i>&rarr;</i></a> : <button className="cta pri" disabled aria-disabled="true">Buy on Pons</button>}
-            {live && SITE.buy ? null : <p className="act-why">Opens when the token is live.</p>}
+            {live && SITE.buy ? null : <p className="act-why">Opens when $ANNUM launches.</p>}
           </div>
         </PageHead>
 
@@ -32,7 +36,7 @@ export default async function Token() {
         </Boundary>
 
         <section className="sec rv">
-          <SecHead title="The burn log" side={b.deployed ? "From the burn pot's events" : "Not deployed yet"} />
+          <SecHead title="The burn log" side={b.deployed ? "From the burn pot's events" : "Starts at launch"} />
           <Boundary label="The burn log">
             {b.burns.length ? (
               <div className="tbl-w">
@@ -53,7 +57,7 @@ export default async function Token() {
                 </table>
               </div>
             ) : (
-              <Empty label="Burn log" title="No burns yet. The log starts when the token is live.">
+              <Empty label="Burn log" title={live ? "No burns yet. The first one shows up here." : "Not launched yet. The log starts when $ANNUM is live."}>
                 <p>Each burn will be listed here with the ETH it spent, the tokens it destroyed and its transaction. Nothing is listed before it has happened on chain.</p>
               </Empty>
             )}

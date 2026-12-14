@@ -110,7 +110,10 @@ test("the token's tax and split are never on the site", async () => {
     assert.ok(!/trading tax|\btax(ed)?\b(?! advice)/i.test(t), `${p} mentions the token tax`);
   }
   const token = seen((await get("/token")).html);
-  assert.ok(token.includes("ANNUM is bought back and burned"), "the token page says it is bought back and burned");
+  assert.ok(token.includes("bought back and burned"), "the token page says it is bought back and burned");
+  assert.ok(/Not launched yet|\$ANNUM · Live/.test(token), "the token page says whether $ANNUM is out yet");
+  const home = seen((await get("/")).html);
+  assert.ok(home.includes("$ANNUM"), "the header shows $ANNUM");
 });
 
 test("every nav anchor exists and every internal link leads to a page", async () => {
@@ -234,11 +237,11 @@ test("before deployment contract buttons are disabled with a plain reason, and e
     const { html } = await get(p);
     const b = html.match(new RegExp(`<button[^>]*>${label}</button>`))?.[0] ?? "";
     assert.ok(b.includes("disabled"), `${p}: "${label}" is not disabled`);
-    assert.match(seen(html), /Opens when the (contracts are|token is|vault is) (live|deployed)/, `${p}: no reason given`);
+    assert.match(seen(html), /Opens when (the (contracts are|token is|vault is) (live|deployed)|\$ANNUM launches)/, `${p}: no reason given`);
   }
   assert.ok(seen((await get("/curve")).html).includes("No pools yet"), "the curve page explains its empty pools");
   assert.ok(seen((await get("/liquidity")).html).includes("No vault yet"), "the liquidity page explains its empty vaults");
-  assert.ok(seen((await get("/token")).html).includes("No burns yet"), "the token page explains its empty burn log");
+  assert.ok(/No burns yet|Not launched yet/.test(seen((await get("/token")).html)), "the token page explains its empty burn log");
   assert.ok(seen((await get("/contracts")).html).includes("Not deployed yet"), "the contracts page says what is not deployed");
 });
 

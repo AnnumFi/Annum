@@ -6,7 +6,7 @@ import { EarnLedger } from "@/components/home/EarnLedger";
 import { Hero } from "@/components/home/Hero";
 import { Rail } from "@/components/home/Rail";
 import { Sentence } from "@/components/home/Sentence";
-import { clock, getBoard, getHistory, getLookback } from "@/lib/data";
+import { clock, getBoard, getBurns, getHistory, getLookback } from "@/lib/data";
 import { compact, dateShort, rate, usdg } from "@/lib/format";
 import { realizedSeries, wadToPct } from "@/lib/series";
 import { SITE, TERM_DAYS } from "@/lib/site";
@@ -16,7 +16,8 @@ export const metadata = { alternates: { canonical: SITE.url + "/" } };
 const I = (n: number) => ({ ["--i" as string]: n });
 
 export default async function Home() {
-  const board = await getBoard();
+  const [board, burns] = await Promise.all([getBoard(), getBurns()]);
+  const tokenLive = !!burns.token;
   const now = clock();
   const top = board.rows[0] ?? null;
   const [history, look7, look30, look90, look180] = top
@@ -253,9 +254,13 @@ export default async function Home() {
             <div className="ch-top mono"><span>Chapter seven</span><span>Token</span></div>
             <span className="ch-n rv">07</span>
             <div className="tok rv" style={I(1)}>
-              <h2>Launching on Pons, with a <em>buyback and burn.</em></h2>
+              {tokenLive ? <h2>Live on Pons, with a <em>buyback and burn.</em></h2> : <h2>Launching on Pons, with a <em>buyback and burn.</em></h2>}
               <div>
-                <p>The Annum token launches on Pons on Robinhood Chain. ANNUM is bought back and burned through a contract with no owner and no withdrawal. Every burn lowers the total supply by exactly what was burned.</p>
+                {tokenLive ? (
+                  <p>$ANNUM is live on Pons on Robinhood Chain. It is bought back and burned through a contract with no owner and no withdrawal. Every burn lowers the total supply by exactly what was burned.</p>
+                ) : (
+                  <p><b className="tk-st">Not launched yet.</b> $ANNUM launches on Pons on Robinhood Chain. Once it is live, ANNUM is bought back and burned through a contract with no owner and no withdrawal, and every burn lowers the total supply by exactly what was burned.</p>
+                )}
                 <div className="ctas"><Link className="cta pri" href="/token">The token and its burn log <i>&rarr;</i></Link></div>
               </div>
             </div>
