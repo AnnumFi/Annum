@@ -15,7 +15,7 @@ const ANNUM: [key: "timelock" | "rates" | "pools" | "swaps" | "caps" | "orders" 
   ["margin", "MarginAssets", "Values stock tokens posted as margin on their Chainlink feeds, with a haircut."],
   ["lens", "AnnumLens", "Read only: a wallet's loans and the quotes this site shows. No owner."],
   ["timelock", "AnnumTimelock", "Owns every contract that has an owner. Every rule change waits at least 48 hours."],
-  ["splitter", "AnnumSplitter", "Receives the token's trading tax and divides it by shares fixed at deployment."],
+  ["splitter", "AnnumSplitter", "Passes ETH on to the burn pot, with settings fixed at deployment."],
   ["burnPot", "AnnumBurnPot", "Buys the token with its ETH and burns it. No owner and no withdrawal."],
 ];
 

@@ -5,7 +5,7 @@ import { dateTime, fixed, num, shortAddr } from "@/lib/format";
 import { SITE } from "@/lib/site";
 import { EXPLORER } from "annum-sdk";
 
-export const metadata = { title: "Token", description: "The Annum token on Robinhood Chain: a 3% trading tax, part of which buys back ANNUM and burns it through a contract with no owner. Every burn is in the public log." };
+export const metadata = { title: "Token", description: "The Annum token on Robinhood Chain, bought back and burned through a contract with no owner. Every burn is in the public log." };
 
 export default async function Token() {
   const b = await getBurns();
@@ -15,7 +15,7 @@ export default async function Token() {
     <main id="main" className="pg plate">
       <div className="pg-in">
         <PageHead kicker="Token" side="$ANNUM" title={<>Bought back, <em>then burned.</em></>}>
-          <p className="deck">The Annum token launches on Pons on Robinhood Chain with a 3% trading tax. Part of every trade&apos;s tax buys back ANNUM and burns it. This page is the burn log: every burn, as the chain recorded it.</p>
+          <p className="deck">The Annum token launches on Pons on Robinhood Chain. ANNUM is bought back and burned through a contract with no owner. This page is the burn log: every burn, as the chain recorded it.</p>
           <div className="act">
             {live && SITE.buy ? <a className="cta pri" href={SITE.buy} target="_blank" rel="noopener noreferrer">Buy on Pons <i>&rarr;</i></a> : <button className="cta pri" disabled aria-disabled="true">Buy on Pons</button>}
             {live && SITE.buy ? null : <p className="act-why">Opens when the token is live.</p>}
@@ -63,7 +63,7 @@ export default async function Token() {
         <section className="sec rv">
           <SecHead title="How the burn works" side="The mechanics" />
           <ol className="notes">
-            <li><b>The tax arrives.</b>The 3% trading tax goes to a splitter contract. Its shares are fixed when it is deployed and nobody can change them.</li>
+            <li><b>The pot fills.</b>ETH for the buyback reaches the burn pot through a contract whose settings are fixed when it is deployed. Nobody can change them.</li>
             <li><b>A pot collects.</b>The burn pot has no owner and no withdrawal. The only thing it can do with its ETH is buy the token and burn it.</li>
             <li><b>Anyone can call it.</b>At most every 30 minutes, at most 1% of the market&apos;s depth at a time, so a burn cannot be used to move the price.</li>
             <li><b>The supply is checked.</b>The token&apos;s own burn is used, and the pot confirms the total supply fell by exactly what it burned.</li>

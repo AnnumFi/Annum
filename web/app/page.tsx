@@ -255,7 +255,7 @@ export default async function Home() {
             <div className="tok rv" style={I(1)}>
               <h2>Launching on Pons, with a <em>buyback and burn.</em></h2>
               <div>
-                <p>The Annum token launches on Pons on Robinhood Chain with a 3% trading tax. Part of every trade&apos;s tax buys back ANNUM and burns it, through a contract with no owner and no withdrawal. Every burn lowers the total supply by exactly what was burned.</p>
+                <p>The Annum token launches on Pons on Robinhood Chain. ANNUM is bought back and burned through a contract with no owner and no withdrawal. Every burn lowers the total supply by exactly what was burned.</p>
                 <div className="ctas"><Link className="cta pri" href="/token">The token and its burn log <i>&rarr;</i></Link></div>
               </div>
             </div>

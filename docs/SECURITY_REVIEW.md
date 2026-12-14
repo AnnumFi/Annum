@@ -19,7 +19,7 @@ it, and the risks that remain by design.
 | `AnnumRateFeed` | a pool's expected rate as an AggregatorV3 feed | none |
 | `AnnumLens` | read-only views | none |
 | `AnnumTimelock` | owns everything above that has an owner; 48 hours minimum | its admin |
-| `AnnumSplitter`, `AnnumBurnPot` | the token's tax: split, buy back and burn (see TOKEN.md) | none |
+| `AnnumSplitter`, `AnnumBurnPot` | the token's buyback and burn (see TOKEN.md) | none |
 
 No contract is upgradeable. There is no proxy and no `delegatecall` to anything but the `SwapsExt` library, whose
 address is fixed when AnnumSwaps is deployed.

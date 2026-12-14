@@ -103,13 +103,14 @@ test("no long dashes and no forbidden words on any page", async () => {
   }
 });
 
-test("the token's tax split is never on the site", async () => {
+test("the token's tax and split are never on the site", async () => {
   for (const p of PAGES) {
     const t = seen((await get(p)).html);
     assert.ok(!/\b\d{1,2}\s*\/\s*\d{1,2}\s*(split|share)|\b(nine|9)0\s*%/i.test(t), `${p} shows a split`);
+    assert.ok(!/trading tax|\btax(ed)?\b(?! advice)/i.test(t), `${p} mentions the token tax`);
   }
   const token = seen((await get("/token")).html);
-  assert.ok(token.includes("Part of every trade's tax buys back ANNUM and burns it"), "the token page says how the tax is used");
+  assert.ok(token.includes("ANNUM is bought back and burned"), "the token page says it is bought back and burned");
 });
 
 test("every nav anchor exists and every internal link leads to a page", async () => {

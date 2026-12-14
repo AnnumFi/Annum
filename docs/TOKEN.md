@@ -1,8 +1,7 @@
 # The token
 
-The Annum token is launched on Pons (Robinhood Chain's launch factory) with a 3% trading tax, paired with ETH. The tax
-goes to a splitter contract, which divides every amount between the project wallet and a buy-and-burn pot by shares
-fixed when the splitter is deployed. The pot does exactly one thing with its ETH: buy the token and burn it with the
+The Annum token is launched on Pons (Robinhood Chain's launch factory), paired with ETH. A splitter contract passes ETH
+to a buy-and-burn pot, with settings fixed when the splitter is deployed. The pot does exactly one thing with its ETH: buy the token and burn it with the
 token's own `burn()`, so the total supply falls by what was burned.
 
 Nothing here is a promise about the token's price or a return to holders. Fees buy and burn the token; that is all
@@ -12,13 +11,13 @@ the contracts do.
 
 `contracts/src/token`.
 
-- **AnnumSplitter** receives the tax (Pons keeps it on the curve or in its fee escrow until released). `sweep` releases
+- **AnnumSplitter** is the launch's fee recipient (Pons keeps the ETH on the curve or in its fee escrow until released). `sweep` releases
   what is on the curve, claims the escrow and divides; anyone may call it. Shares are immutable. The project wallet can
   hand its share to another address in two steps; nobody can change anything else. A side that refuses its ETH is
   recorded as pending and never holds up the other.
 - **AnnumBurnPot** has no owner and no withdrawal. `setToken` runs once, from the setter wallet, and checks every launch
-  setting on chain: launched by the expected dev wallet, tax paid to the splitter, 3% tax, paired with ETH, Pons' own
-  buyback off. `burn` may be called by anyone at most every 30 minutes; one burn spends at most 1% of the market's ETH
+  setting on chain: launched by the expected dev wallet, fees paid to the splitter, the expected fee settings, paired with ETH,
+  Pons' own buyback off. `burn` may be called by anyone at most every 30 minutes; one burn spends at most 1% of the market's ETH
   depth (and in the pool, at most a 1% price move), waits while under 0.001 ETH but never more than 24 hours after the
   last burn, and checks that the total supply fell by exactly what it burned. It buys on the launch curve while the
   token trades there and in its Uniswap v4 pool after.

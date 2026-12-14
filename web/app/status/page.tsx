@@ -13,7 +13,7 @@ const KEEPER: Record<string, string> = {
   stop: "Closes swaps that reached their loss limit",
   orders: "Runs limit orders once their rate is reached",
   vaults: "Restores a vault's split between pools",
-  burn: "Sweeps the tax splitter and calls the burn",
+  burn: "Fills the burn pot and calls the burn",
 };
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
