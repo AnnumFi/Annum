@@ -40,9 +40,13 @@ export function Rail() {
         requestAnimationFrame(read);
       }
     };
-    read();
+    // the first read waits for the page to be on screen, so arriving here never stalls on a layout pass
+    const first = requestAnimationFrame(() => requestAnimationFrame(read));
     window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
+    return () => {
+      cancelAnimationFrame(first);
+      window.removeEventListener("scroll", onScroll);
+    };
   }, []);
 
   // on a phone the index is a strip under the header: keep the open chapter in view

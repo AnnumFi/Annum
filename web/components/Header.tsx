@@ -6,6 +6,7 @@ import { GROUPS, NAV, SITE } from "@/lib/site";
 import { GitHub, HalfDisc, Mark, XLogo } from "./Icons";
 
 const on = (path: string, href: string) => path === href || path.startsWith(href + "/");
+const IN_NAV = new Set<string>(NAV.map((n) => n.href));
 
 /** The full-width header: wordmark top left, section nav, the menu, GitHub and X, the edition toggle, and Buy last. */
 export function Header() {
@@ -100,7 +101,7 @@ export function Header() {
               <span className="mono">{g.title}</span>
               <ul>
                 {g.links.map((l) => (
-                  <li key={l.href}><Link href={l.href} prefetch className={on(path, l.href) ? "on" : undefined} onClick={() => setOpen(false)}>{l.label}</Link></li>
+                  <li key={l.href} className={IN_NAV.has(l.href) ? "in-nav" : undefined}><Link href={l.href} prefetch className={on(path, l.href) ? "on" : undefined} onClick={() => setOpen(false)}>{l.label}</Link></li>
                 ))}
               </ul>
             </div>

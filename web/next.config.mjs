@@ -12,7 +12,9 @@ const config = {
   // no generated agent notes in the workspace
   agentRules: false,
   // BUILD_CPUS caps the build's worker count on a shared machine; unset, Next picks its own
-  experimental: { agentUpgrade: false, ...(process.env.BUILD_CPUS ? { cpus: Number(process.env.BUILD_CPUS) } : {}) },
+  // a page visited in the last minute opens from memory instead of waiting on the server again; live figures keep
+  // updating on the page through the stream
+  experimental: { agentUpgrade: false, staleTimes: { dynamic: 60, static: 300 }, ...(process.env.BUILD_CPUS ? { cpus: Number(process.env.BUILD_CPUS) } : {}) },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },

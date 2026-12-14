@@ -832,10 +832,10 @@ input,select,textarea{font:inherit;color:inherit}
 .nf{min-height:72vh;display:flex;flex-direction:column;justify-content:center}
 
 /* Page fades between routes */
-::view-transition-old(.page-fade){animation:vt-out .22s cubic-bezier(.4,0,1,1) both}
-::view-transition-new(.page-fade){animation:vt-in .38s cubic-bezier(0,0,.2,1) .08s both}
-@keyframes vt-out{to{opacity:0}}
-@keyframes vt-in{from{opacity:0}}
+/* between pages: the old page fades out on the click, the new one fades in as it arrives (components/PageFade) */
+#main.pg-leave{opacity:0;transition:opacity .16s cubic-bezier(.4,0,1,1);will-change:opacity}
+#main.pg-enter{animation:pg-in .38s cubic-bezier(0,0,.2,1) both;will-change:opacity}
+@keyframes pg-in{from{opacity:0}}
 
 @media (max-width:1180px){
   .menu-in{padding:28px 28px 38px;gap:0 32px}
@@ -928,7 +928,7 @@ input,select,textarea{font:inherit;color:inherit}
   .hd .buy{padding:7px 9px;margin:0 2px}
 }
 @media (prefers-reduced-motion:reduce){
-  ::view-transition-old(.page-fade),::view-transition-new(.page-fade){animation:none!important}
+  #main.pg-leave,#main.pg-enter{opacity:1;transition:none;animation:none!important}
   .menu{animation:none}
 }
 
@@ -971,3 +971,8 @@ input,select,textarea{font:inherit;color:inherit}
 html.theme-vt::view-transition-old(root),html.theme-vt::view-transition-new(root){animation-duration:.55s;animation-timing-function:cubic-bezier(.4,0,.2,1)}
 /* the token's launch state */
 .tk-st{font-weight:600;color:var(--ink)}
+/* Long pages: a chapter that is off screen is not laid out or painted until it nears the screen, so arriving on the
+   homepage costs one screen's work, not eleven. The earn chapter is left out: its plate photo reaches past its box. */
+main .ch:not(#earn){content-visibility:auto;contain-intrinsic-size:auto 1400px}
+/* the menu does not repeat the pages that are already in the header links while those links are on screen */
+@media (min-width:1181px){.menu li.in-nav{display:none}}
