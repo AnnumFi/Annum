@@ -75,9 +75,8 @@ export function Header() {
   return (
     <>
       <header className={`hd${solid || open ? " solid" : ""}`} id="hd">
-        <Link className="brand" href="/" prefetch aria-label="Annum home, $ANNUM">
+        <Link className="brand" href="/" prefetch aria-label="Annum home">
           <Mark id="logo-mark" />
-          <span className="tk mono" aria-hidden="true">$ANNUM</span>
         </Link>
         <div className="hd-r">
           <nav className="nav" aria-label="Primary">

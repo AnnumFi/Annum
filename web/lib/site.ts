@@ -18,6 +18,7 @@ export const NAV = [
   { href: "/curve", label: "Curve" },
   { href: "/liquidity", label: "Liquidity" },
   { href: "/practice", label: "Practice" },
+  { href: "/token", label: "$ANNUM" },
 ] as const;
 
 /** Every page, grouped as the menu and the footer show them. */
