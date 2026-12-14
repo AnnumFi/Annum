@@ -23,6 +23,7 @@ COPY --from=build /repo/node_modules node_modules
 COPY --from=build /repo/packages/sdk packages/sdk
 COPY --from=build /repo/package.json ./
 COPY --from=build /repo/web web
+COPY --from=build /repo/docs docs
 WORKDIR /repo/web
 EXPOSE 3000
 CMD ["sh", "-c", "exec ../node_modules/.bin/next start -p ${PORT} -H 0.0.0.0"]
