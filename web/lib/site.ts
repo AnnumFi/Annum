@@ -4,7 +4,7 @@ export const SITE = {
   url: (process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3400").replace(/\/$/, ""),
   line: "Fixed rates on Robinhood Chain",
   description: "Lock the rate of a Morpho USDG loan, or earn a fixed rate, for 7, 30, 90 or 180 days on Robinhood Chain. Every rate quoted per annum.",
-  github: process.env.NEXT_PUBLIC_GITHUB_URL || "#",
+  github: process.env.NEXT_PUBLIC_GITHUB_URL || "https://github.com/AnnumFi/Annum",
   x: process.env.NEXT_PUBLIC_X_URL || "https://x.com/AnnumFi",
   buy: process.env.NEXT_PUBLIC_BUY_URL || "",
 };
