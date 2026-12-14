@@ -39,7 +39,7 @@ sup{font-family:var(--mono);font-size:.5em;vertical-align:super;line-height:0;ma
 .ic{width:36px;height:36px;display:grid;place-items:center;opacity:.8;transition:opacity .2s,transform .3s var(--ease)}
 .ic:hover{opacity:1;transform:translateY(-1px)}
 .ic svg{width:17px;height:17px;fill:currentColor}
-.buy{font-family:var(--mono);font-size:11px;letter-spacing:.14em;text-transform:uppercase;border:1px solid var(--ink);padding:9px 16px;margin:0 6px;transition:background-color .25s,color .25s}
+.buy{white-space:nowrap;font-family:var(--mono);font-size:11px;letter-spacing:.14em;text-transform:uppercase;border:1px solid var(--ink);padding:9px 16px;margin:0 6px;transition:background-color .25s,color .25s}
 .buy:hover{background:var(--ink);color:var(--bg)}
 #theme-toggle svg{transition:transform .6s var(--ease)}
 [data-theme="light"] #theme-toggle svg{transform:rotate(180deg)}

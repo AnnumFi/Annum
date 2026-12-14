@@ -7,7 +7,7 @@ import { GitHub, HalfDisc, Mark, XLogo } from "./Icons";
 
 const on = (path: string, href: string) => path === href || path.startsWith(href + "/");
 
-/** The full-width header: wordmark top left, section nav, the menu, GitHub and X, the edition toggle, and Buy last. */
+/** The full-width header: wordmark top left, section nav, the menu, GitHub and X, the edition toggle, and the way into the app last. */
 export function Header() {
   const path = usePathname();
   const [solid, setSolid] = useState(false);
@@ -90,7 +90,7 @@ export function Header() {
           <a className="ic" href={SITE.github} aria-label="GitHub"><GitHub /></a>
           <a className="ic" href={SITE.x} aria-label="X"><XLogo /></a>
           <button className="ic" id="theme-toggle" onClick={toggleTheme} aria-label="Switch between the night and day edition"><HalfDisc /></button>
-          <Link className="buy" href="/token" prefetch>Buy</Link>
+          <Link className="buy" href="/lock" prefetch>Launch app</Link>
         </div>
       </header>
       <div className={`menu${open ? " open" : ""}`} id="menu" hidden={!open}>
