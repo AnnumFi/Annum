@@ -16,19 +16,11 @@
 
 ### Contents
 
-| | | | |
-| :-- | :-- | :-- | :-- |
-| I | [The floating rate](#i-the-floating-rate) | VIII | [Safety](#viii-safety) |
-| II | [Three ways to fix it](#ii-three-ways-to-fix-it) | IX | [Architecture](#ix-architecture) |
-| III | [Where the rate comes from](#iii-where-the-rate-comes-from) | X | [The contracts](#x-the-contracts) |
-| IV | [How a quote is priced](#iv-how-a-quote-is-priced) | XI | [For builders](#xi-for-builders) |
-| V | [Margin, health and the end of a term](#v-margin-health-and-the-end-of-a-term) | XII | [$ANNUM](#xii-annum) |
-| VI | [The rate curve and limit orders](#vi-the-rate-curve-and-limit-orders) | XIII | [Running it](#xiii-running-it) |
-| VII | [Liquidity](#vii-liquidity) | XIV | [Tests](#xiv-tests) |
+[The floating rate](#the-floating-rate) · [Three ways to fix it](#three-ways-to-fix-it) · [Where the rate comes from](#where-the-rate-comes-from) · [How a quote is priced](#how-a-quote-is-priced) · [Margin, health and the end of a term](#margin-health-and-the-end-of-a-term) · [The rate curve and limit orders](#the-rate-curve-and-limit-orders) · [Liquidity](#liquidity) · [Safety](#safety) · [Architecture](#architecture) · [The contracts](#the-contracts) · [For builders](#for-builders) · [$ANNUM](#annum) · [Running it](#running-it) · [Tests](#tests)
 
 <br>
 
-## I. The floating rate
+## The floating rate
 
 A Morpho loan has no fixed price. Its rate is set second by second by how much of the market is borrowed: when
 utilization climbs, the rate climbs with it, and nobody asks the borrower first. The loan that costs one rate today
@@ -39,7 +31,7 @@ Banks and funds have handled this for decades with interest rate swaps: one side
 whatever the floating rate turns out to be, and the difference settles at the end. Annum is that instrument, built for
 Morpho's USDG markets and open to any wallet.
 
-## II. Three ways to fix it
+## Three ways to fix it
 
 **Lock your rate.** A borrower locks the rate of a Morpho loan for a term. Underneath it is a swap that pays a fixed
 rate and receives Morpho's own borrow rate on the same amount, linked to the loan it covers. Whatever Morpho charges,
@@ -55,7 +47,7 @@ the strike, up to 25 points above it, on the notional you choose. There is no ma
 Every swap and cap is an ERC-721 token, so a position can be held, moved or used by other contracts like anything else
 a wallet owns.
 
-## III. Where the rate comes from
+## Where the rate comes from
 
 Annum never asks anyone what the rate was. Morpho keeps a share price for every market's borrowers and suppliers, and
 that share price grows by exactly the interest charged. The floating leg of every swap is the growth of that index
@@ -70,7 +62,7 @@ Prices are set against a **6 hour time-averaged rate**: the growth of the index 
 6 hours old, read as a simple yearly rate. A borrow that spikes the rate for one block moves that average by almost
 nothing. A rate that stays up moves it within hours, which is the honest signal.
 
-## IV. How a quote is priced
+## How a quote is priced
 
 Each market has a pool per side and per term, eight in all. A pool's liquidity sits in a band around the 6 hour
 average and re-centres on it every block, so it is always placed around the current rate with no keeper. Inside the
@@ -84,7 +76,7 @@ A trade gets the average of that line over its own size, and no trade may push t
 it back. The fee is shown as a fee, not hidden in a spread: `feeRate` a year on the notional for the term, 0.2% to
 start and never above 1%. Closing early refunds the fee for the time that was left.
 
-## V. Margin, health and the end of a term
+## Margin, health and the end of a term
 
 | Rule | Value | Where it lives |
 | :-- | :-- | :-- |
@@ -98,13 +90,13 @@ Health is measured at the market: a swap is worth its margin, its result so far,
 left at the pool's unwind rate, less the fee to close. At maturity anyone may settle a swap. The holder is credited
 and claims it, so a wallet that cannot receive, such as a frozen one, never blocks anyone else.
 
-## VI. The rate curve and limit orders
+## The rate curve and limit orders
 
 The mid price of every pool is published as an expected rate for 7, 30, 90 and 180 days on both sides, and each one is
 also an AggregatorV3 feed (`AnnumRateFeed`) any contract can read. Limit orders hold their USDG in a contract with no
 owner and run the moment a pool's rate reaches the limit, by whoever calls them first.
 
-## VII. Liquidity
+## Liquidity
 
 Liquidity comes from one ERC-4626 vault per market, spread across its eight pools from the first deposit so every term
 trades on day one.
@@ -117,7 +109,7 @@ idle          10%  (never below 2%, kept for withdrawals)
 
 Depositors earn the pools' fees and carry their positions. Anyone may call `rebalance()` to restore the split.
 
-## VIII. Safety
+## Safety
 
 - **Nothing is upgradeable.** No proxy, and no `delegatecall` except to one library whose address is fixed at deploy.
 - **Rules change slowly and within limits.** Every contract with an owner is owned by a 48 hour timelock, and every
@@ -134,7 +126,7 @@ Depositors earn the pools' fees and carry their positions. Anyone may call `reba
 The full self review, with what each contract trusts, the invariants and how they are tested, is in
 [docs/SECURITY_REVIEW.md](docs/SECURITY_REVIEW.md). It is not an external audit.
 
-## IX. Architecture
+## Architecture
 
 ```mermaid
 flowchart LR
@@ -183,7 +175,7 @@ sequenceDiagram
     S-->>U: fixed against floating, credited to the holder
 ```
 
-## X. The contracts
+## The contracts
 
 Solidity 0.8.26, Foundry, in [`contracts/src`](contracts/src). Every function and event is listed in
 [docs/CONTRACTS.md](docs/CONTRACTS.md), and the reasoning behind each choice in [docs/DECISIONS.md](docs/DECISIONS.md).
@@ -203,7 +195,7 @@ Solidity 0.8.26, Foundry, in [`contracts/src`](contracts/src). Every function an
 | `AnnumTimelock` | Owns every contract that has an owner; 48 hours at least |
 | `AnnumBurnPot` | Buys $ANNUM and burns it; no owner, no withdrawal |
 
-## XI. For builders
+## For builders
 
 **SDK** (`annum-sdk`, TypeScript, one dependency): every engine route as a typed call, direct reads of Morpho, Annum's
 arithmetic in exact integers that match the contracts, and unsigned transactions for every action.
@@ -229,14 +221,14 @@ quotes, pools, vaults, positions, the burn log and uptime.
 
 Full references: [SDK](docs/SDK.md) · [MCP](docs/MCP.md) · [API](docs/API.md) · [addresses](docs/ADDRESSES.md).
 
-## XII. $ANNUM
+## $ANNUM
 
 The Annum token launches on Pons on Robinhood Chain. ANNUM is bought back and burned through `AnnumBurnPot`, a
 contract with no owner and no withdrawal. At most every 30 minutes, anyone may call the burn; each one spends at most
 1% of the market's depth, and the pot checks that the total supply fell by exactly what it burned. Every burn is in
 the public burn log. Details in [docs/TOKEN.md](docs/TOKEN.md).
 
-## XIII. Running it
+## Running it
 
 ```bash
 npm install
@@ -258,7 +250,7 @@ cd web && ENGINE_URL=http://127.0.0.1:8788 npm run dev   # the site on a local e
 | [`web/`](web) | The site: Next.js, every page on the engine's routes, practice mode, legal and risk pages |
 | [`docs/`](docs) | Contracts, decisions, API, SDK, MCP, addresses, security review, token |
 
-## XIV. Tests
+## Tests
 
 | Suite | |
 | :-- | :-- |
