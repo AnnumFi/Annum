@@ -646,7 +646,7 @@ input,select,textarea{font:inherit;color:inherit}
 .tok .ctas{margin-top:26px}
 
 /* Footer: the page list in three columns, then the own-risk line */
-.ft-in{grid-template-columns:1.4fr 1fr 1fr 1fr 1fr .7fr}
+.ft-in{grid-template-columns:1.5fr repeat(4,1fr)}
 .ft .brand+p{margin-top:14px;max-width:24em}
 .ft ul{grid-template-columns:1fr;gap:7px}
 .ft-b{max-width:1400px;margin:0 auto;padding:0 40px}
@@ -840,7 +840,7 @@ input,select,textarea{font:inherit;color:inherit}
 @media (max-width:1180px){
   .menu-in{padding:28px 28px 38px;gap:0 32px}
   .pg-in{padding:0 28px 110px}
-  .ft-in{grid-template-columns:repeat(5,1fr);gap:36px 32px}
+  .ft-in{grid-template-columns:repeat(4,1fr);gap:36px 32px}
   .ft-in>div:first-child{grid-column:1/-1}
   .ft-b{padding:0 28px}
   .desk>.form{padding-right:32px}
