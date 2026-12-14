@@ -4,7 +4,7 @@ import { feeFor, initialMargin } from "annum-sdk";
 import { Action } from "@/components/Action";
 import { useLive } from "@/components/Live";
 import { Empty, SecHead } from "@/components/PageHead";
-import { ConnectButton, useWallet } from "@/components/Wallet";
+import { ConnectButton, useWallet, WalletStep } from "@/components/Wallet";
 import { annum, useEngine } from "@/lib/client";
 import { dateShort, marketName, parseAmount, parsePct, pct, rate, usdg } from "@/lib/format";
 import type { WalletPositions } from "@/lib/types";
@@ -45,7 +45,8 @@ export function OrderDesk({ now }: { now: number }) {
     <>
       <div className="desk">
         <div className="form">
-          <span className="mono hd2">Your order</span>
+          <WalletStep why="Your orders are placed from it and filled to it. Nothing moves until you confirm in your wallet." />
+          <span className="mono hd2"><b>2</b>Your order</span>
           <Group label="When the rate gets there">
             <span className="seg">
               <button type="button" className={kind === "lock" ? "on" : undefined} aria-pressed={kind === "lock"} onClick={() => { setKind("lock"); setTyped(null); }}>Lock my loan</button>
@@ -64,6 +65,7 @@ export function OrderDesk({ now }: { now: number }) {
             </span>
           </Group>
         <Action
+            step="Place it"
             label="Place the order"
             reason={reason}
             prepare={(wallet) => {

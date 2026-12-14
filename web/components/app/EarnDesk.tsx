@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { Action } from "@/components/Action";
+import { WalletStep } from "@/components/Wallet";
 import { useLive } from "@/components/Live";
 import { annum, slip, useEngine } from "@/lib/client";
 import { dateLong, marketName, parseAmount, pct, plainReason, usdg } from "@/lib/format";
@@ -32,7 +33,8 @@ export function EarnDesk({ initialMarket, now }: { initialMarket: string | null;
   return (
     <div className="desk">
       <div className="form">
-        <span className="mono hd2">Your deposit</span>
+        <WalletStep why="Your USDG comes from it and your fixed rate is paid back to it. Nothing moves until you confirm in your wallet." />
+          <span className="mono hd2"><b>2</b>Your deposit</span>
         <MarketSelect value={market} onChange={setPicked} side="supply" />
         <Amount label="Deposit" value={text} onChange={setText} help="Goes into the Morpho market above, less the fee. It never sits anywhere else." />
         <Terms value={term} onChange={setTerm} />
@@ -41,6 +43,7 @@ export function EarnDesk({ initialMarket, now }: { initialMarket: string | null;
           <span className="in"><input type="checkbox" checked={renew} onChange={(e) => setRenew(e.target.checked)} /><span>Deposit everything again for another {term} days at the rate then</span></span>
         </label>
         <Action
+            step="Earn it"
           label="Deposit at a fixed rate"
           reason={reason}
           prepare={(wallet) => {

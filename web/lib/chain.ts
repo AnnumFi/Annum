@@ -51,26 +51,73 @@ export async function ensureChain(p: Eip1193): Promise<boolean> {
   }
 }
 
-/** Called from a tap. With no wallet: a phone goes to the MetaMask app on this page, a desktop to the download. */
-export async function connect(): Promise<ConnectResult> {
-  const p = injected();
-  if (!p) {
-    if (isPhone()) {
-      window.location.href = metamaskDeepLink();
-      return { kind: "redirected" };
-    }
-    window.open("https://metamask.io/download/", "_blank", "noopener");
-    return { kind: "redirected" };
+/** One wallet the visitor can pick. A detected wallet carries its provider; MetaMask and Phantom are always offered,
+ *  and when they are not installed the pick opens their app (phone) or download page (computer). */
+export interface WalletChoice {
+  id: string;
+  name: string;
+  icon: string | null;
+  rdns: string | null;
+  provider: Eip1193 | null;
+}
+
+type Announce = { info: { uuid: string; name: string; icon: string; rdns: string }; provider: Eip1193 };
+const found = new Map<string, Announce>();
+let listening = false;
+
+const RANK: Record<string, number> = { "io.metamask": 0, "app.phantom": 1, "io.rabby": 2, "com.coinbase.wallet": 3 };
+const rank = (rdns: string | null) => (rdns && rdns in RANK ? RANK[rdns]! : 9);
+
+/** Every wallet installed in this browser, by EIP-6963 (each wallet announces itself), so one wallet that claims the
+ *  shared window.ethereum slot no longer decides for the visitor. MetaMask first, then Phantom, Rabby, the rest. */
+export async function discoverWallets(): Promise<WalletChoice[]> {
+  if (typeof window === "undefined") return [];
+  if (!listening) {
+    listening = true;
+    window.addEventListener("eip6963:announceProvider", (e) => {
+      const d = (e as CustomEvent<Announce>).detail;
+      if (d?.info?.uuid && d.provider) found.set(d.info.rdns || d.info.uuid, d);
+    });
   }
+  window.dispatchEvent(new Event("eip6963:requestProvider"));
+  await new Promise((r) => setTimeout(r, 160));
+  const list: WalletChoice[] = [...found.values()].map((a) => ({ id: a.info.rdns || a.info.uuid, name: a.info.name, icon: a.info.icon || null, rdns: a.info.rdns || null, provider: a.provider }));
+  // a wallet too old to announce itself still sits on window.ethereum
+  const legacy = injected() as (Eip1193 & { isMetaMask?: boolean; isRabby?: boolean; isPhantom?: boolean; isCoinbaseWallet?: boolean }) | null;
+  if (legacy && !list.some((w) => w.provider === legacy)) {
+    const rdns = legacy.isRabby ? "io.rabby" : legacy.isPhantom ? "app.phantom" : legacy.isCoinbaseWallet ? "com.coinbase.wallet" : legacy.isMetaMask ? "io.metamask" : null;
+    if (!rdns || !list.some((w) => w.rdns === rdns)) {
+      const name = rdns === "io.rabby" ? "Rabby" : rdns === "app.phantom" ? "Phantom" : rdns === "com.coinbase.wallet" ? "Coinbase Wallet" : rdns === "io.metamask" ? "MetaMask" : "Browser wallet";
+      list.push({ id: rdns ?? "injected", name, icon: null, rdns, provider: legacy });
+    }
+  }
+  for (const [rdns, name] of [["io.metamask", "MetaMask"], ["app.phantom", "Phantom"]] as const) {
+    if (!list.some((w) => w.rdns === rdns)) list.push({ id: rdns, name, icon: null, rdns, provider: null });
+  }
+  return list.sort((a, b) => rank(a.rdns) - rank(b.rdns) || Number(!a.provider) - Number(!b.provider) || a.name.localeCompare(b.name));
+}
+
+/** A wallet that is not installed here: its app on a phone (opened on this exact page), its download page on a computer. */
+export function openWalletApp(rdns: string | null): void {
+  const here = window.location.href;
+  if (isPhone()) {
+    window.location.href = rdns === "app.phantom" ? `https://phantom.app/ul/browse/${encodeURIComponent(here)}?ref=${encodeURIComponent(window.location.origin)}` : metamaskDeepLink();
+    return;
+  }
+  window.open(rdns === "app.phantom" ? "https://phantom.com/download" : "https://metamask.io/download/", "_blank", "noopener");
+}
+
+/** Called from a tap on one wallet in the picker. */
+export async function connect(p: Eip1193, name = "The wallet"): Promise<ConnectResult> {
   try {
     const accounts = (await p.request({ method: "eth_requestAccounts" })) as string[];
     const address = accounts?.[0] as `0x${string}` | undefined;
-    if (!address) return { kind: "error", message: "The wallet did not share an account." };
+    if (!address) return { kind: "error", message: `${name} did not share an account.` };
     const chainOk = await ensureChain(p).catch(() => false);
     return { kind: "connected", address, chainOk };
   } catch (e) {
     const code = (e as { code?: number })?.code;
-    return { kind: "error", message: code === 4001 ? "The request was declined in the wallet." : "The wallet could not connect." };
+    return { kind: "error", message: code === 4001 ? "The request was declined in the wallet." : `${name} could not connect.` };
   }
 }
 

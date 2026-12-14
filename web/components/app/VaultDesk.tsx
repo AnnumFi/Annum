@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { Action } from "@/components/Action";
+import { WalletStep } from "@/components/Wallet";
 import { annum } from "@/lib/client";
 import { parseAmount } from "@/lib/format";
 import { Amount, Field, Row } from "./Fields";
@@ -14,7 +15,8 @@ export function VaultDesk({ vaults }: { vaults: { vault: string; name: string }[
   return (
     <div className="desk">
       <div className="form">
-        <span className="mono hd2">Provide liquidity</span>
+        <WalletStep why="Your USDG comes from it and the vault shares go back to it. Nothing moves until you confirm in your wallet." />
+          <span className="mono hd2"><b>2</b>Provide liquidity</span>
         {vaults.length > 1 ? (
           <Field label="Vault" help="Each market has its own vault, spread across that market's pools for every term.">
             <select value={vault ?? ""} onChange={(e) => setPicked(e.target.value)} aria-label="Vault">
@@ -25,6 +27,7 @@ export function VaultDesk({ vaults }: { vaults: { vault: string; name: string }[
         ) : null}
         <Amount label="Deposit" value={text} onChange={setText} help="USDG in, vault shares out. Shares are redeemed for USDG from what is free in the vault." />
         <Action
+            step="Confirm"
           label="Deposit into the vault"
           reason={!vault ? "Opens when the vault is deployed" : !amount || amount === 0n ? "Enter a deposit" : null}
           prepare={(wallet) => annum().prepareVaultDeposit(vault as `0x${string}`, amount ?? 0n, wallet)}

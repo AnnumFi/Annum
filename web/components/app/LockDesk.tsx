@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { Action } from "@/components/Action";
 import { useLive } from "@/components/Live";
-import { useWallet } from "@/components/Wallet";
+import { useWallet, WalletStep } from "@/components/Wallet";
 import { annum, slip, useEngine } from "@/lib/client";
 import { dateShort, marketName, parseAmount, pct, plainReason, usdg } from "@/lib/format";
 import { NOT_LIVE } from "@/lib/site";
@@ -39,7 +39,8 @@ export function LockDesk({ initialMarket, now }: { initialMarket: string | null;
     <>
       <div className="desk">
         <div className="form">
-          <span className="mono hd2">Your loan</span>
+          <WalletStep why="Annum reads your Morpho loan from it, so the lock fits what you owe. Nothing moves until you confirm in your wallet." />
+          <span className="mono hd2"><b>2</b>Your loan</span>
           <MarketSelect value={market} onChange={setPicked} />
           <Amount
             label="Loan size"
@@ -51,7 +52,7 @@ export function LockDesk({ initialMarket, now }: { initialMarket: string | null;
               ) : w.address ? (
                 "This wallet has no loan on this market. You can still price any size."
               ) : (
-                <>Any size prices a lock. <button type="button" className="lnk" onClick={w.connect}>Connect a wallet</button> to size it to your own Morpho loan.</>
+                "Any size prices a lock. Connect your wallet above to size it to your own Morpho loan."
               )
             }
           />
@@ -61,6 +62,7 @@ export function LockDesk({ initialMarket, now }: { initialMarket: string | null;
             <span className="in"><input type="checkbox" checked={renew} onChange={(e) => setRenew(e.target.checked)} /><span>Renew for another {term} days at the rate then, sized to the loan as it is</span></span>
           </label>
         <Action
+            step="Lock it"
             label="Lock this rate"
             reason={reason}
             prepare={(wallet) => {

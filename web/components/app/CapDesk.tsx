@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { Action } from "@/components/Action";
+import { WalletStep } from "@/components/Wallet";
 import { useLive } from "@/components/Live";
 import { SecHead } from "@/components/PageHead";
 import { annum, useEngine } from "@/lib/client";
@@ -40,12 +41,14 @@ export function CapDesk({ initialMarket }: { initialMarket: string | null }) {
     <>
       <div className="desk">
         <div className="form">
-          <span className="mono hd2">Your cap</span>
+          <WalletStep why="Annum reads your Morpho loan from it to size the cap. Nothing moves until you confirm in your wallet." />
+          <span className="mono hd2"><b>2</b>Your cap</span>
           <MarketSelect value={market} onChange={(id) => { setPicked(id); setTyped(null); }} />
           <Amount label="Loan size to cover" value={text} onChange={setText} />
           <Amount label="Never pay above" value={strikeText} onChange={setTyped} unit="% per annum" help="The cap pays what Morpho charges above this number, up to 25 points above it." />
           <Terms value={term} onChange={setTerm} />
         <Action
+            step="Cap it"
             label="Buy this cap"
             reason={reason}
             prepare={(wallet) => {

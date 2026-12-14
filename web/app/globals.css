@@ -998,3 +998,36 @@ main .ch:not(#earn){content-visibility:auto;contain-intrinsic-size:auto 1400px}
 .doc-ul{margin:12px 0 0 1.1em}
 .doc-ul li{margin-top:6px}
 .doc-h3{font-size:19px;font-weight:500;margin-top:26px;letter-spacing:-.01em}
+
+/* WALLET. Step one on every desk, and the picker that lists every wallet in the browser, MetaMask first. */
+.desk .mono.hd2 b{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border:1px solid var(--hair);margin-right:10px;font-weight:400;color:var(--ink);letter-spacing:0;font-size:10px}
+.wstep{padding:4px 0 26px;margin-bottom:22px;border-bottom:1px solid var(--line)}
+.wstep-t{font-size:clamp(24px,2.2vw,32px);font-weight:300;letter-spacing:-.02em;line-height:1.15;margin-top:6px}
+.wstep-n{font-size:13px;line-height:1.5;color:var(--mute);margin-top:8px;max-width:34em}
+.wstep-b{margin-top:20px;cursor:pointer;padding:17px 26px}
+.wstep.on{padding-bottom:18px}
+.wstep-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;margin-top:6px}
+.wstep-a{font-size:clamp(20px,1.8vw,26px);font-weight:300;letter-spacing:-.01em;font-variant-numeric:lining-nums}
+.wstep-row .live-dot{margin-right:0}
+.wstep-row .cta{cursor:pointer;padding:11px 16px}
+.wstep-d{margin-left:auto;font-size:13px;color:var(--mute);cursor:pointer}
+.act-st{display:block;color:var(--mute);margin-bottom:14px}
+.wp{position:fixed;inset:0;z-index:200;background:rgba(5,5,4,.72);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:16px;animation:wp-in .2s var(--ease) both}
+.wp-box{width:100%;max-width:420px;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-top:1px solid var(--ink);padding:22px 24px 20px;animation:wp-up .28s var(--ease) both}
+.wp-hd{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
+.wp-hd h2{font-size:24px;font-weight:300;letter-spacing:-.02em}
+.wp-x{width:36px;height:36px;display:inline-flex;align-items:center;justify-content:center;color:var(--mute);cursor:pointer;margin-right:-10px}
+.wp-x:hover{color:var(--ink)}
+.wp-list{list-style:none;border-top:1px solid var(--line)}
+.wp-w{width:100%;display:flex;align-items:center;gap:14px;padding:13px 4px;border-bottom:1px solid var(--line);text-align:left;cursor:pointer;transition:background-color .2s}
+.wp-w:hover:not(:disabled),.wp-w:focus-visible{background:var(--bg2)}
+.wp-w:disabled{cursor:wait}
+.wp-w img,.wp-ic{width:30px;height:30px;flex:none;border-radius:7px}
+.wp-ic{display:inline-flex;align-items:center;justify-content:center;border:1px solid var(--line);font-size:14px;color:var(--mute)}
+.wp-n{flex:1;font-size:17px}
+.wp-s{color:var(--mute);font-size:10.5px}
+.wp-f{font-size:12.5px;line-height:1.5;color:var(--mute);margin-top:14px}
+@keyframes wp-in{from{opacity:0}}
+@keyframes wp-up{from{opacity:0;transform:translateY(10px)}}
+@media (max-width:560px){.wp{align-items:flex-end;padding:0}.wp-box{max-width:none;border-left:0;border-right:0;border-bottom:0;padding-bottom:calc(20px + env(safe-area-inset-bottom))}.wstep-d{margin-left:0}}
+.wp-w:focus-visible{outline:none}

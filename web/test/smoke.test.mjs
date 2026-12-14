@@ -150,8 +150,8 @@ test("the chrome is the same on every page: wordmark, section nav, GitHub and X,
     assert.match(header, /class="brand"[^>]*href="\/"/, `${p}: the wordmark links home`);
     assert.ok(header.indexOf('class="brand"') < header.indexOf('class="nav"'), `${p}: the wordmark comes first`);
     for (const href of ["/markets", "/lock", "/earn", "/caps", "/curve", "/liquidity", "/practice"]) assert.ok(header.includes(`href="${href}"`), `${p}: the nav lacks ${href}`);
-    assert.match(header, /<a class="ic" href="#" aria-label="GitHub"/, `${p}: GitHub icon`);
-    assert.match(header, /<a class="ic" href="#" aria-label="X"/, `${p}: X icon`);
+    assert.match(header, /<a class="ic" href="https:\/\/github\.com\/AnnumFi\/Annum"[^>]*aria-label="GitHub"/, `${p}: GitHub icon`);
+    assert.match(header, /<a class="ic" href="https:\/\/x\.com\/AnnumFi"[^>]*aria-label="X"/, `${p}: X icon`);
     assert.match(header, /class="buy" href="\/lock"[^>]*>Launch app</, `${p}: Launch app`);
     assert.ok(header.includes('id="theme-toggle"'), `${p}: the edition toggle`);
     assert.ok(header.includes('aria-controls="menu"'), `${p}: the menu button`);
@@ -372,6 +372,9 @@ test("the wallet button: a phone with no wallet goes to the MetaMask app on this
   });
   assert.equal(await evaluate(phone, `matchMedia('(pointer: coarse)').matches && typeof window.ethereum === 'undefined'`), true, "a phone with no wallet");
   await evaluate(phone, `document.querySelector('[data-wallet="connect"]').click()`);
+  await wait(500);
+  assert.deepEqual(JSON.parse(await evaluate(phone, `JSON.stringify([...document.querySelectorAll('.wp-n')].map((n) => n.textContent))`)), ["MetaMask", "Phantom"], "the picker offers MetaMask first");
+  await evaluate(phone, `document.querySelector('[data-wallet-choice="io.metamask"]').click()`);
   const url = await Promise.race([asked, wait(8000).then(() => "nothing")]);
   assert.equal(url, `https://metamask.app.link/dapp/127.0.0.1:${PORT}/portfolio?from=test#loans`.replace(/#.*/, ""), "the request the browser makes (a fragment is never sent)");
   await phone.done();
@@ -379,6 +382,8 @@ test("the wallet button: a phone with no wallet goes to the MetaMask app on this
   // desktop with no wallet: the download page, in a new tab
   const desk = await open(chrome, SITE + "/portfolio", { scale: 1, before: "window.__opened=[];window.open=function(u){window.__opened.push(String(u));return null};" });
   await evaluate(desk, `document.querySelector('[data-wallet="connect"]').click()`);
+  await wait(500);
+  await evaluate(desk, `document.querySelector('[data-wallet-choice="io.metamask"]').click()`);
   await wait(300);
   assert.deepEqual(JSON.parse(await evaluate(desk, `JSON.stringify(window.__opened)`)), ["https://metamask.io/download/"]);
   await desk.done();
@@ -387,6 +392,9 @@ test("the wallet button: a phone with no wallet goes to the MetaMask app on this
   const provider = `window.__calls=[];window.ethereum={request:async function(a){window.__calls.push(a.method);if(a.method==='eth_requestAccounts'||a.method==='eth_accounts')return ['0x00000000000000000000000000000000000000a1'];if(a.method==='eth_chainId')return '0x1237';return null},on:function(){},removeListener:function(){}};`;
   const wallet = await open(chrome, SITE + "/portfolio", { scale: 1, before: provider });
   await evaluate(wallet, `document.querySelector('[data-wallet="connect"]').click()`);
+  await wait(500);
+  assert.deepEqual(JSON.parse(await evaluate(wallet, `JSON.stringify(window.__calls)`)), [], "opening the picker asks no wallet for anything");
+  await evaluate(wallet, `document.querySelector('[data-wallet-choice="injected"]').click()`);
   await wait(1800);
   assert.deepEqual(JSON.parse(await evaluate(wallet, `JSON.stringify(window.__calls)`)), ["eth_requestAccounts", "eth_chainId"]);
   const text = await evaluate(wallet, `document.body.innerText`);
