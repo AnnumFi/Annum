@@ -10,7 +10,7 @@ export function Footer() {
           <Link className="brand" href="/"><Mark size={30} /><span>Annum</span></Link>
           <p>Fixed rates on Robinhood Chain, built around Morpho&apos;s USDG markets. Every rate quoted per annum.</p>
         </div>
-        {/* four even columns of five: the builder pages share theirs with GitHub and X */}
+        {/* four columns: the builder pages share theirs with GitHub and X */}
         {GROUPS.map((g) => (
           <div key={g.title}>
             <span className="mono">{g.title === "Builders" ? "Connect" : g.title}</span>

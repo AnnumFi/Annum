@@ -62,6 +62,16 @@ describe("the client", () => {
     expect(p.notional).toBe(100_000_000_000n);
   });
 
+  it("calls fetch bare, as a browser's fetch demands", async () => {
+    // a browser's fetch throws "Illegal invocation" when it is called as a method of anything but its window
+    const strict = function (this: unknown, url: string) {
+      if (this !== undefined && this !== globalThis) throw new TypeError("Failed to execute 'fetch' on 'Window': Illegal invocation");
+      return fetchFn(url);
+    } as unknown as typeof fetch;
+    const b = new Annum({ engineUrl: "http://engine.test/api", fetch: strict, client: chain as never });
+    expect((await b.board()).window).toBe(21600);
+  });
+
   it("says plainly when a contract is not deployed", async () => {
     const b = new Annum({ engineUrl: "http://engine.test/api", fetch: fetchFn, client: chain as never, contracts: { swaps: null } });
     await expect(b.prepareSettle(1n)).rejects.toThrow(/not deployed/);

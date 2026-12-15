@@ -2,7 +2,7 @@
 // first, so a call that would revert costs nothing.
 import { createWalletClient, http, type Abi, type PublicClient, type WalletClient } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
-import { robinhoodChain } from "annum-sdk";
+import { gasWithRoom, robinhoodChain } from "annum-sdk";
 import { rpcUrls } from "../chain/client.js";
 
 export interface Signer {
@@ -31,14 +31,18 @@ export function makeSigner(key: string, pub: PublicClient, url = rpcUrls()[0]!):
       return inTurn(account.address.toLowerCase(), async () => {
         const { request, result } = await pub.simulateContract({ address, abi, functionName, args, account } as never);
         if (opts.onlyIf && !opts.onlyIf(result)) return null;
+        // An estimate is for this block only. In the second Morpho last accrued the market (a keeper's own
+        // transaction just before, say) a call is cheaper than it is a second later, and a transaction sent with the
+        // bare estimate then runs out of gas. So every send carries the estimate with room (gasWithRoom in the SDK).
+        const gas = gasWithRoom(await pub.estimateContractGas({ address, abi, functionName, args, account } as never));
         let hash: `0x${string}`;
         try {
-          hash = await wallet.writeContract({ ...(request as object), nonce: await pub.getTransactionCount({ address: account.address, blockTag: "pending" }) } as never);
+          hash = await wallet.writeContract({ ...(request as object), gas, nonce: await pub.getTransactionCount({ address: account.address, blockTag: "pending" }) } as never);
         } catch (e) {
           // a node behind the others can hand out a nonce already used: read it again once and retry
           if (!/nonce too low/i.test(String((e as Error)?.message))) throw e;
           await new Promise((r) => setTimeout(r, 3000));
-          hash = await wallet.writeContract({ ...(request as object), nonce: await pub.getTransactionCount({ address: account.address, blockTag: "pending" }) } as never);
+          hash = await wallet.writeContract({ ...(request as object), gas, nonce: await pub.getTransactionCount({ address: account.address, blockTag: "pending" }) } as never);
         }
         const r = await pub.waitForTransactionReceipt({ hash, timeout: 120_000 });
         if (r.status !== "success") throw new Error(`transaction ${hash} reverted`);

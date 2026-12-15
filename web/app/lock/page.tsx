@@ -24,6 +24,7 @@ export default async function Lock({ searchParams }: { searchParams: Promise<{ m
             <li><b>It can be liquidated.</b>If rates fall far enough that the margin no longer covers the lock, it is closed by auction. A loss limit closes it earlier.</li>
             <li><b>It ends on its own.</b>From the last day anyone can settle it. With renewal on, the next term opens at the rate then, sized to the loan.</li>
           </ol>
+          <p className="tbl-n">No loan yet? <Link className="lnk" href="/loan">Borrow and lock in one step</Link>, with the collateral, the loan and the lock in one list of calls.</p>
           <p className="tbl-n">Want to see one run before the contracts are live? <Link className="lnk" href="/practice">Practice mode</Link> opens a lock with practice USDG against the live rate. The full rules are on the <Link className="lnk" href="/legal/risk">risk page</Link>.</p>
         </section>
       </div>

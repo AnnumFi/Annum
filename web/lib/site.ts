@@ -13,11 +13,12 @@ export const SITE = {
 export const NAV = [
   { href: "/token", label: "$ANNUM" },
   { href: "/markets", label: "Rates" },
+  { href: "/loan", label: "Borrow" },
   { href: "/lock", label: "Lock" },
   { href: "/earn", label: "Earn" },
   { href: "/caps", label: "Caps" },
-  { href: "/curve", label: "Curve" },
   { href: "/liquidity", label: "Liquidity" },
+  { href: "/curve", label: "Curve" },
   { href: "/practice", label: "Practice" },
 ] as const;
 
@@ -26,9 +27,11 @@ export const GROUPS = [
   {
     title: "Fix a rate",
     links: [
+      { href: "/loan", label: "Fixed-rate loan" },
       { href: "/lock", label: "Lock your rate" },
       { href: "/earn", label: "Earn a fixed rate" },
       { href: "/caps", label: "Rate caps" },
+      { href: "/liquidity", label: "Provide liquidity" },
       { href: "/orders", label: "Limit orders" },
       { href: "/practice", label: "Practice mode" },
     ],
@@ -38,7 +41,6 @@ export const GROUPS = [
     links: [
       { href: "/markets", label: "Rate board" },
       { href: "/curve", label: "Rate curve" },
-      { href: "/liquidity", label: "Liquidity" },
       { href: "/portfolio", label: "Portfolio" },
       { href: "/token", label: "$ANNUM" },
     ],

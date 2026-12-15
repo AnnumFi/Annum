@@ -5,9 +5,9 @@ import { WalletStep } from "@/components/Wallet";
 import { useLive } from "@/components/Live";
 import { SecHead } from "@/components/PageHead";
 import { annum, useEngine } from "@/lib/client";
-import { marketName, parseAmount, parsePct, pct, plainReason, rate, usdg } from "@/lib/format";
-import type { CapQuote } from "@/lib/types";
-import { Amount, MarketSelect, Row, Terms } from "./Fields";
+import { marketName, parseAmount, parsePct, pct, noLiquidity, plainReason, rate, usdg } from "@/lib/format";
+import type { CapQuote, LockQuote } from "@/lib/types";
+import { Amount, MarketSelect, OpensWithLiquidity, Row, Terms } from "./Fields";
 
 const HALF = 5n * 10n ** 15n;
 /** A first strike: the next half point above the live average, plus half a point. */
@@ -31,11 +31,18 @@ export function CapDesk({ initialMarket }: { initialMarket: string | null }) {
   const quote = q.data;
   const model = quote && !quote.available ? quote.model : null;
 
+  // a cap is priced off its pool's own rate, which a pool with nothing in it does not have: the caps contract then
+  // answers NotReady, the same answer it gives while the average is still forming. The lock quote for the same pool
+  // tells the two apart.
+  const unready = !!quote && !quote.available && /NotReady|0x9488aaa6/.test(quote.reason ?? "");
+  const lq = useEngine<LockQuote>(unready ? `/quote/lock?market=${market}&term=${term}&notional=${notional}` : null, 20_000);
+  const dry = !!quote && !quote.available && (noLiquidity(quote.reason) || (unready && !!lq.data && !lq.data.available && noLiquidity(lq.data.reason)));
+
   let reason: string | null = null;
   if (!market) reason = "The rate board is not answering right now";
   else if (!ok) reason = "Enter a loan size and a cap";
   else if (!quote) reason = q.failed ? "The quote is not answering right now" : "Reading the quote";
-  else if (!quote.available) reason = plainReason(quote.reason);
+  else if (!quote.available) reason = dry ? "This pool has no liquidity yet" : plainReason(quote.reason);
 
   return (
     <>
@@ -47,6 +54,7 @@ export function CapDesk({ initialMarket }: { initialMarket: string | null }) {
           <Amount label="Loan size to cover" value={text} onChange={setText} />
           <Amount label="Never pay above" value={strikeText} onChange={setTyped} unit="% per annum" help="The cap pays what Morpho charges above this number, up to 25 points above it." />
           <Terms value={term} onChange={setTerm} />
+          {dry ? <OpensWithLiquidity /> : null}
         <Action
             step="Cap it"
             label="Buy this cap"
@@ -80,7 +88,7 @@ export function CapDesk({ initialMarket }: { initialMarket: string | null }) {
               <>
                 <span className="mono mute">Premium by the cap formula today</span>
                 <div className="v">{model ? usdg(model.premium) : "n/a"}<small>USDG</small></div>
-                <p className="get-n">The cap contract&apos;s formula on the 6 hour average rate, before any pool trades. It is not a price anyone can buy at: caps open when the contracts are live.</p>
+                <p className="get-n">The cap contract&apos;s formula on the 6 hour average rate, before any pool trades. It is not a price anyone can buy at: {dry ? "caps open when this market has liquidity." : "caps open when the contracts are live."}</p>
               </>
             )}
           </div>

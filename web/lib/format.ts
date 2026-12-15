@@ -27,6 +27,15 @@ export function fixed(raw: bigint | string | null | undefined, decimals: number,
   return (neg && r > 0n ? "-" : "") + group(whole) + (dp ? "." + s.slice(s.length - dp) : "");
 }
 
+/** Whether a quote was refused because the pool behind it holds no liquidity (the pools' `NoLiquidity` error). */
+export const noLiquidity = (reason: string | undefined | null): boolean => /NoLiquidity|0xc301e07e/.test(reason ?? "");
+
+/** The same, rounded down: for filling a field with the most of something, which must never round past it. */
+export function floored(raw: bigint, decimals: number, dp = 2): string {
+  const cut = 10n ** BigInt(Math.max(0, decimals - dp));
+  return fixed((raw / cut) * cut, decimals, dp);
+}
+
 /** USDG raw units (6 decimals) as "1,234.56". */
 export const usdg = (raw: bigint | string | null | undefined, dp = 2) => fixed(raw, 6, dp);
 
@@ -116,7 +125,10 @@ export function plainReason(reason: string | undefined | null): string {
   if (/MarketNotOk\(4\)/.test(r)) return "The average rate for this market is not ready yet";
   if (/MarketNotOk/.test(r)) return "This market is not taking new positions right now";
   if (/OverCapacity/.test(r)) return "The pool is full at this size";
-  if (/NoLiquidity|Inactive/.test(r)) return "This pool has no liquidity yet";
+  if (/NoLiquidity|Inactive|0xc301e07e|0xb063ca0d/.test(r)) return "This pool has no liquidity yet";
+  if (/NoPool|0x7477c5ff/.test(r)) return "Annum has no rate pool for this market yet";
+  if (/NotReady|0x9488aaa6/.test(r)) return "The average rate for this market is not ready yet";
+  if (/reverted/i.test(r)) return "The rate is not available right now";
   if (/no loan/i.test(r)) return "This wallet has no loan on this market";
   return r ? r.charAt(0).toUpperCase() + r.slice(1) : "Not available right now";
 }

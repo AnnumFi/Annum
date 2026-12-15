@@ -1,15 +1,16 @@
 "use client";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { Tx } from "annum-sdk";
-import { sendAll, txError, EXPLORER_TX } from "@/lib/chain";
+import { sendAll, txError, EXPLORER_TX, type Eip1193 } from "@/lib/chain";
 import { NOT_LIVE } from "@/lib/site";
 import { useLive } from "./Live";
 import { useWallet } from "./Wallet";
 
 /** One contract action. Before deployment, or while there is a reason it cannot run, the button is disabled and
  *  says why in a short plain line. Once live it asks for a wallet, prepares the unsigned transactions and hands
- *  them to the wallet to sign and send. */
-export function Action({ label, prepare, reason, needsDeploy = true, step }: { label: string; prepare?: (wallet: `0x${string}`) => Promise<Tx[]>; reason?: string | null; needsDeploy?: boolean; step?: string }) {
+ *  them to the wallet to sign and send. `send` replaces how they are handed over (the loan desk sends them as one
+ *  batch); `children` sit under the button in every state (the loan desk's list of steps). */
+export function Action({ label, prepare, reason, needsDeploy = true, step, send, children }: { label: string; prepare?: (wallet: `0x${string}`) => Promise<Tx[]>; reason?: string | null; needsDeploy?: boolean; step?: string; send?: (provider: Eip1193, wallet: `0x${string}`, txs: Tx[]) => Promise<string[]>; children?: ReactNode }) {
   const { deployed } = useLive();
   const w = useWallet();
   const [phase, setPhase] = useState<string | null>(null);
@@ -25,6 +26,7 @@ export function Action({ label, prepare, reason, needsDeploy = true, step }: { l
         {head}
         <button className="cta pri" disabled aria-disabled="true">{label}</button>
         <p className="act-why">{why}.</p>
+        {children}
       </div>
     );
   }
@@ -34,6 +36,7 @@ export function Action({ label, prepare, reason, needsDeploy = true, step }: { l
         {head}
         <button className="cta pri" disabled aria-disabled="true">{label}</button>
         <p className="act-why">Connect your wallet in step 1 first.</p>
+        {children}
       </div>
     );
   }
@@ -43,6 +46,7 @@ export function Action({ label, prepare, reason, needsDeploy = true, step }: { l
         {head}
         <button className="cta pri" onClick={w.connect} data-wallet="connect">Connect wallet</button>
         <p className="act-why">{w.error ?? `Then: ${label.toLowerCase()}.`}</p>
+        {children}
       </div>
     );
   }
@@ -52,6 +56,7 @@ export function Action({ label, prepare, reason, needsDeploy = true, step }: { l
         {head}
         <button className="cta pri" onClick={w.switchChain}>Switch to Robinhood Chain</button>
         <p className="act-why">Annum runs on Robinhood Chain only.</p>
+        {children}
       </div>
     );
   }
@@ -63,7 +68,9 @@ export function Action({ label, prepare, reason, needsDeploy = true, step }: { l
     try {
       setPhase("Preparing.");
       const txs = await prepare(w.address);
-      setDone(await sendAll(w.provider, w.address, txs, setPhase));
+      if (txs.length === 0) throw new Error("There is nothing to send.");
+      if (send) setPhase(null);
+      setDone(send ? await send(w.provider, w.address, txs) : await sendAll(w.provider, w.address, txs, setPhase));
       setPhase(null);
     } catch (e) {
       setPhase(null);
@@ -79,6 +86,7 @@ export function Action({ label, prepare, reason, needsDeploy = true, step }: { l
       {phase ? <p className="act-why" aria-live="polite">{phase}</p> : null}
       {err ? <p className="err" role="alert">{err}</p> : null}
       {done ? <p className="act-why">Done. {done.map((h, i) => <a key={h} className="lnk" href={EXPLORER_TX + h} target="_blank" rel="noopener noreferrer">Transaction {i + 1}</a>)}</p> : null}
+      {children}
     </div>
   );
 }

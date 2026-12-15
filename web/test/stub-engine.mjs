@@ -10,9 +10,13 @@ export const UNKNOWN_MARKET = "0x" + "ef".repeat(32);
 const WAD = 10n ** 18n;
 const pct = (p) => ((BigInt(Math.round(p * 1e6)) * WAD) / 100_000_000n).toString();
 
-const row = (id, symbol, borrow, supplied) => ({
+// the two test markets take the NVDA and SPY stock tokens as collateral, so the loan desk has markets to offer
+export const NVDA = "0xd0601ce157db5bdc3162bbac2a2c8af5320d9eec";
+export const SPY = "0x117cc2133c37b721f49de2a7a74833232b3b4c0c";
+export const SWAPS = "0x00000000000000000000000000000000000000a5";
+const row = (id, symbol, borrow, supplied, token) => ({
   id,
-  collateral: { token: "0x" + "11".repeat(20), symbol, decimals: 18 },
+  collateral: { token, symbol, decimals: 18 },
   lltv: pct(91.5),
   irm: "0x2bd3d5965b26b51814ac95127b2b80dd6ccc0fa1",
   borrowApr: pct(borrow),
@@ -30,7 +34,7 @@ const row = (id, symbol, borrow, supplied) => ({
   realized: { day: pct(borrow - 0.01), week: pct(borrow + 0.01), month: pct(borrow + 0.07) },
 });
 
-export const BOARD = { at: NOW, block: "137000000", window: 21_600, rows: [row(MARKET, "TESTA", 4.25, 200_000_000_000_000), row(MARKET_2, "TESTB", 6.5, 50_000_000_000_000)] };
+export const BOARD = { at: NOW, block: "137000000", window: 21_600, rows: [row(MARKET, "TESTA", 4.25, 200_000_000_000_000, NVDA), row(MARKET_2, "TESTB", 6.5, 50_000_000_000_000, SPY)] };
 
 const market = (r) => ({ id: r.id, loanToken: "0x5fc5360d0400a0fd4f2af552add042d716f1d168", collateral: { ...r.collateral, name: r.collateral.symbol }, oracle: "0x" + "22".repeat(20), irm: r.irm, lltv: r.lltv, createdBlock: 45_057, live: true, supplied: r.supplied, borrowed: r.borrowed, utilization: r.utilization, fee: "0" });
 
@@ -62,6 +66,21 @@ const NOT_DEPLOYED = "Annum's contracts are not deployed yet";
 const KEEPERS = ["poke", "settle", "liquidate", "stop", "orders", "vaults", "burn"].map((name) => ({ name, on: false, everySeconds: 60, lastRunAt: null, lastOkAt: null, lastDetail: null, lastError: null }));
 const slots = Array.from({ length: 96 }, (_, i) => (i < 60 ? null : 1));
 
+// five vaults, deployed and empty, as on the day the contracts went live
+const VAULTS = ["USDe", "syrupUSDG", "mGLO", "mGLO-2", "spUSDG"].map((s, i) => ({ vault: "0x" + String(i + 1).repeat(40), name: `Annum Liquidity, ${s} market`, symbol: `aLIQ-${s}`, totalAssets: "0", totalSupply: "0", sharePrice: "1000000", available: "0", idleBps: 1000, depositsPaused: false, pastGrowth: { week: null, month: null }, risk: { stressLoss: "0" }, fees: { week: "0", month: "0" }, pools: [] }));
+
+/** `pooled.on` adds a dollar market Annum has rate pools for, as the first row of the board, the way USDe / USDG
+ *  stands on the real one. Off, no market has a pool and the board is the two stock token markets. */
+export const pooled = { on: false };
+export const MARKET_3 = "0x" + "9a".repeat(32);
+export const USDE = "0x5d3a1ff2b6bab83b63cd9ad0787074081a52ef34";
+const POOLED_ROW = row(MARKET_3, "USDe", 3.95, 280_000_000_000_000, USDE);
+const POOLS = [7, 30, 90, 180].flatMap((d) => [0, 1].map((side) => ({ id: "0x" + String(d).padStart(62, "0") + "0" + side, market: MARKET_3, side, term: d * DAY, collateralSymbol: "USDe", mid: null, ready: false, capacity: "0", value: "0", free: "0", imbalance: "0" })));
+
+/** `live.on` turns the stub into an engine whose contracts are deployed: the first market's pools quote a fixed rate,
+ *  the second market's pool has no liquidity. Off, nothing is deployed, as before a launch. */
+export const live = { on: false };
+
 export function startStub(port = 0) {
   const server = createServer((req, res) => {
     const url = new URL(req.url, "http://stub");
@@ -78,15 +97,30 @@ export function startStub(port = 0) {
       res.write(": open\n\n");
       return;
     }
-    if (p === "/api/board") return send(200, BOARD);
+    if (p === "/api/board") return send(200, pooled.on ? { ...BOARD, rows: [POOLED_ROW, ...BOARD.rows] } : BOARD);
     if (p === "/api/markets") return send(200, { count: 518, live: 73, markets: BOARD.rows.map(market) });
     if ((m = p.match(/^\/api\/markets\/(0x[0-9a-f]{64})$/))) return known(m[1]) ? send(200, { market: market(known(m[1])), rate: known(m[1]), history: { from: NOW - 190 * DAY, accruals: 554_000 } }) : send(404, { error: "not found" });
     if ((m = p.match(/^\/api\/markets\/(0x[0-9a-f]{64})\/history$/))) return known(m[1]) ? send(200, history(m[1])) : send(404, { error: "not found" });
     if (p === "/api/lookback") return send(200, lookback(q.get("market"), Number(q.get("days") || 30)));
     if (p === "/api/curve") return send(200, { market: q.get("market"), deployed: false, average: { borrow: pct(4.27), supply: pct(3.84) }, terms: [7, 30, 90, 180].map((days) => ({ days, borrow: null, supply: null })) });
+    if (p === "/api/pools" && pooled.on) return send(200, { deployed: true, pools: POOLS });
     if (p === "/api/pools") return send(200, { deployed: false, pools: [] });
+    if (p === "/api/vaults" && live.on) return send(200, { deployed: true, vaults: VAULTS });
     if (p === "/api/vaults") return send(200, { deployed: false, vaults: [] });
     if (p === "/api/burns") return send(200, { deployed: false, token: null, burns: [] });
+    if (p === "/api/contracts" && live.on) return send(200, { chainId: 4663, deployed: true, contracts: { timelock: null, rates: null, margin: null, pools: null, swaps: SWAPS, caps: null, orders: null, lens: null, splitter: null, burnPot: null, vaults: [], feeds: [] }, startBlock: "1" });
+    if (p === "/api/quote/lock" && live.on) {
+      const days = Number(q.get("term") || 30);
+      const n = BigInt(q.get("notional") || "0");
+      const year = 365n;
+      const out = { market: q.get("market"), term: days * DAY, wallet: null, debt: null, notional: n.toString(), todayApr: pct(4.25), avgApr: pct(4.27), costAtToday: ((n * 425n * BigInt(days)) / (10_000n * year)).toString(), initialMargin: ((n * BigInt(days)) / (10n * year) + n / 500n + 2n).toString() };
+      if (q.get("market") !== MARKET) return send(200, { ...out, available: false, reason: "NoLiquidity()" });
+      const fee = (n * 20n * BigInt(days)) / (10_000n * year) + 1n;
+      return send(200, { ...out, available: true, pool: "0x" + "70".repeat(32), lockedRate: pct(4.4), fee: fee.toString(), lockedCost: ((n * 440n * BigInt(days)) / (10_000n * year) + fee).toString(), saving: "0" });
+    }
+    // deployed, and the second market's pools hold nothing: the pools answer NoLiquidity, the caps contract NotReady
+    if (p === "/api/quote/earn" && live.on && q.get("market") !== MARKET) return send(200, { market: q.get("market"), term: Number(q.get("term") || 30) * DAY, amount: q.get("amount"), todaySupplyApr: pct(5.85), avgSupplyApr: pct(5.87), atTodayRate: "10048082191", available: false, reason: 'The contract function "earnQuote" reverted with the following signature:\n0xc301e07e' });
+    if (p === "/api/quote/cap" && live.on && q.get("market") !== MARKET) return send(200, { market: q.get("market"), term: Number(q.get("term") || 30) * DAY, notional: q.get("notional"), strike: q.get("strike"), band: pct(25), todayApr: pct(6.5), avgApr: pct(6.52), available: false, reason: "NotReady", model: { forward: pct(6.52), vol: pct(10), premiumRate: "3363428162493595", premium: "6911154", maxPayout: "513698631", note: "the cap contract's formula on the time-averaged rate, before any pool trades; not a price anyone can buy at" }, scenarios: [] });
     if (p === "/api/contracts") return send(200, { chainId: 4663, deployed: false, contracts: { timelock: null, rates: null, margin: null, pools: null, swaps: null, caps: null, orders: null, lens: null, splitter: null, burnPot: null, vaults: [], feeds: [] }, startBlock: "0" });
     if (p === "/api/health") return send(200, { ok: true, engine: { startedAt: NOW - 3600, version: "test", lastBoardAt: NOW - 3, lastError: null }, history: { throughBlock: "137000000", chainHead: "137000004", behindBlocks: "4", caughtUp: true, lastError: null }, markets: { usdg: 518, live: 73, tracked: 2 }, keepers: KEEPERS, stream: { clients: 0 } });
     if (p === "/api/uptime") return send(200, { at: NOW, hours: 24, slotSeconds: 900, since: NOW - 9 * 3600, everySeconds: 60, rows: ["engine", "rate board", "rate history"].map((name, i) => ({ kind: i ? "source" : "engine", name, uptime: 1, checks: 540, slots, incidents: [] })) });

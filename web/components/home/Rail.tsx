@@ -9,6 +9,7 @@ export const CHAPTERS = [
   ["earn", "Earn"],
   ["caps", "Caps"],
   ["underneath", "Underneath"],
+  ["liquidity", "Liquidity"],
   ["builders", "Builders"],
   ["token", "Token"],
 ] as const;

@@ -6,7 +6,8 @@ import assert from "node:assert/strict";
 import { spawn, execFileSync } from "node:child_process";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { startStub, MARKET, MARKET_2, UNKNOWN_MARKET } from "./stub-engine.mjs";
+import { toFunctionSelector } from "viem";
+import { startStub, live, pooled, MARKET, MARKET_2, UNKNOWN_MARKET, NVDA, SPY, SWAPS } from "./stub-engine.mjs";
 import { launch, open, evaluate, hasChrome } from "./cdp.mjs";
 
 const WEB = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -61,7 +62,7 @@ const seen = (html) => html.replace(/<!-- -->/g, "").replace(/<script[\s\S]*?<\/
 // the long dash and the en dash, by their code points
 const LONG_DASH = new RegExp("[" + String.fromCharCode(0x2014, 0x2013) + "]");
 
-const PAGES = ["/", "/markets", `/markets/${MARKET}`, "/lock", "/earn", "/caps", "/curve", "/orders", "/portfolio", "/liquidity", "/token", "/status", "/contracts", "/practice", "/legal/terms", "/legal/privacy", "/legal/risk", "/docs/sdk", "/docs/mcp", "/docs/api"];
+const PAGES = ["/", "/markets", `/markets/${MARKET}`, "/loan", "/lock", "/earn", "/caps", "/curve", "/orders", "/portfolio", "/liquidity", "/token", "/status", "/contracts", "/practice", "/legal/terms", "/legal/privacy", "/legal/risk", "/docs/sdk", "/docs/mcp", "/docs/api"];
 const HOSTILE = ["/nope", "/markets/0x123", "/markets/" + "zz".repeat(33), `/markets/${UNKNOWN_MARKET}`, `/markets/${MARKET.toUpperCase()}`, `/markets/${MARKET}/extra`, "/legal/nope", "/.env", "/markets/%00", "/lock/..%2f..%2fetc%2fpasswd", "/api/engine/state", "/api/engine/wallet/0x123/loans", "/api/engine/markets/0x123", "/api/engine/..%2f..%2fetc%2fpasswd", "/api/engine/board/extra", "/wp-admin", "/admin"];
 
 test("every page answers 200 with its own title", async () => {
@@ -137,7 +138,7 @@ test("every nav anchor exists and every internal link leads to a page", async ()
   }
   // the homepage's chapters, as its index lists them
   const home = (await get("/")).html;
-  for (const id of ["floating", "lock", "earn", "caps", "underneath", "builders", "token"]) {
+  for (const id of ["floating", "lock", "earn", "caps", "underneath", "liquidity", "builders", "token"]) {
     assert.ok(home.includes(`id="${id}"`), `the homepage lost #${id}`);
     assert.ok(home.includes(`href="#${id}"`), `the chapter index lost #${id}`);
   }
@@ -149,7 +150,7 @@ test("the chrome is the same on every page: wordmark, section nav, GitHub and X,
     const header = html.slice(html.indexOf("<header"), html.indexOf("</header>"));
     assert.match(header, /class="brand"[^>]*href="\/"/, `${p}: the wordmark links home`);
     assert.ok(header.indexOf('class="brand"') < header.indexOf('class="nav"'), `${p}: the wordmark comes first`);
-    for (const href of ["/markets", "/lock", "/earn", "/caps", "/curve", "/liquidity", "/practice"]) assert.ok(header.includes(`href="${href}"`), `${p}: the nav lacks ${href}`);
+    for (const href of ["/markets", "/loan", "/lock", "/earn", "/caps", "/curve", "/liquidity", "/practice"]) assert.ok(header.includes(`href="${href}"`), `${p}: the nav lacks ${href}`);
     assert.match(header, /<a class="ic" href="https:\/\/github\.com\/AnnumFi\/Annum"[^>]*aria-label="GitHub"/, `${p}: GitHub icon`);
     assert.match(header, /<a class="ic" href="https:\/\/x\.com\/AnnumFi"[^>]*aria-label="X"/, `${p}: X icon`);
     assert.match(header, /class="buy" href="\/lock"[^>]*>Launch app</, `${p}: Launch app`);
@@ -274,7 +275,7 @@ test("the engine proxy passes the read-only routes and the stream", async () => 
 
 test("on a phone no page is wider than the screen, nothing logs an error, and the menu opens", { skip: !hasChrome() && "Chrome is not installed" }, async () => {
   for (const p of PAGES) {
-    const page = await open(chrome, SITE + p, { phone: true, scale: 1 });
+    const page = await open(chrome, SITE + p, { phone: true, scale: 1, before: p === "/loan" ? FAKE_CHAIN : "" });
     const w = JSON.parse(await evaluate(page, `JSON.stringify({ w: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth })`));
     assert.equal(w.cw, 390, `${p}: the phone is 390 wide`);
     assert.ok(w.w <= w.cw, `${p}: ${w.w} px of page on a ${w.cw} px screen`);
@@ -286,7 +287,7 @@ test("on a phone no page is wider than the screen, nothing logs an error, and th
       const m = JSON.parse(await evaluate(page, `(() => { const m = document.getElementById('menu'); const r = m.getBoundingClientRect(); return JSON.stringify({ hidden: m.hidden, links: [...m.querySelectorAll('a')].filter((a) => a.offsetParent).length, w: r.width, top: r.top, expanded: document.querySelector('.menu-b').getAttribute('aria-expanded') }); })()`));
       assert.equal(m.hidden, false, `${p}: the menu opens`);
       assert.equal(m.expanded, "true");
-      assert.equal(m.links, 18, `${p}: the menu lists every page`);
+      assert.equal(m.links, 19, `${p}: the menu lists every page`);
       assert.equal(m.w, 390, `${p}: the menu spans the screen`);
     }
     await page.done();
@@ -354,6 +355,327 @@ test("a lookback longer than a market's history covers what there is and says so
   assert.match(await evaluate(page, `document.body.innerText`), /Had you locked 180 days ago/i);
   assert.deepEqual(page.logs, []);
   await page.done();
+});
+
+// ---------- the loan desk ----------
+
+const USDG_TOKEN = "0x5fc5360d0400a0fd4f2af552add042d716f1d168";
+const MORPHO_BLUE = "0x9d53d5e3bd5e8d4cbfa6db1ca238aea02e651010";
+const WALLET = "0x00000000000000000000000000000000000000a1";
+const sel = (sig) => toFunctionSelector(sig);
+const MP = "(address,address,address,address,uint256)";
+const SEL = {
+  params: sel("idToMarketParams(bytes32)"),
+  market: sel("market(bytes32)"),
+  position: sel("position(bytes32,address)"),
+  price: sel("price()"),
+  rate: sel(`borrowRateView(${MP},(uint128,uint128,uint128,uint128,uint128,uint128))`),
+  balanceOf: sel("balanceOf(address)"),
+  allowance: sel("allowance(address,address)"),
+  approve: sel("approve(address,uint256)"),
+  supplyCollateral: sel(`supplyCollateral(${MP},uint256,address,bytes)`),
+  borrow: sel(`borrow(${MP},uint256,uint256,address,address)`),
+};
+// A model of the chain inside the page: the site's reads of Robinhood Chain are answered here, so no test ever touches
+// the real node. Both markets lend USDG at an LLTV of 62.5%; one token of collateral is worth exactly 180 USDG; the
+// wallet holds 25 tokens of each collateral, no USDG, and has approved nothing.
+const FAKE_CHAIN = `(() => {
+  const S = ${JSON.stringify(SEL)};
+  const w = (v) => BigInt(v).toString(16).padStart(64, "0");
+  const call = (to, data) => {
+    const s = data.slice(0, 10);
+    if (s === S.params) return w("${USDG_TOKEN}") + w(data.slice(10, 74) === "${MARKET.slice(2)}" ? "${NVDA}" : "${SPY}") + w("0x" + "22".repeat(20)) + w("0x2bd3d5965b26b51814ac95127b2b80dd6ccc0fa1") + w(625000000000000000n);
+    if (s === S.market) return w(200000000000000n) + w(200000000000000000000n) + w(180000000000000n) + w(180000000000000000000n) + w(1700000000n) + w(0);
+    if (s === S.position) return w(0) + w(0) + w(0);
+    if (s === S.price) return w(180n * 10n ** 24n);
+    if (s === S.rate) return w(1000000000n);
+    if (s === S.balanceOf) return w(to.toLowerCase() === "${USDG_TOKEN}" ? 0 : 25n * 10n ** 18n);
+    if (s === S.allowance) return w(0);
+    return "";
+  };
+  const answer = (q) => {
+    if (q.method === "eth_chainId") return "0x1237";
+    if (q.method === "eth_blockNumber") return "0x9";
+    if (q.method === "eth_getBlockByNumber") return { number: "0x9", timestamp: "0x6553f100", hash: "0x" + "09".repeat(32), parentHash: "0x" + "08".repeat(32), transactions: [], gasLimit: "0x1", gasUsed: "0x0", size: "0x1", difficulty: "0x0", totalDifficulty: "0x0", nonce: "0x0000000000000000", logsBloom: "0x", extraData: "0x", miner: "0x" + "00".repeat(20), uncles: [] };
+    if (q.method === "eth_call") return "0x" + call(q.params[0].to, q.params[0].data);
+    return null;
+  };
+  const real = window.fetch;
+  window.__rpc = 0;
+  window.fetch = function (url, init) {
+    if (!String(url && url.url ? url.url : url).includes("rpc.mainnet.chain.robinhood.com")) return real.apply(this, arguments);
+    window.__rpc++;
+    const body = JSON.parse(init.body);
+    const one = (q) => ({ jsonrpc: "2.0", id: q.id, result: answer(q) });
+    return Promise.resolve(new Response(JSON.stringify(Array.isArray(body) ? body.map(one) : one(body)), { status: 200, headers: { "content-type": "application/json" } }));
+  };
+})();`;
+// A wallet in the page that records what it is asked. With batch, it reports EIP-5792 support and takes
+// wallet_sendCalls; without, it does not know those methods, as an older wallet would not.
+const fakeWallet = (batch) => `window.__calls=[];window.__sent=[];window.ethereum={request:async function(a){window.__calls.push(a.method);
+  if(a.method==='eth_requestAccounts'||a.method==='eth_accounts')return ['${WALLET}'];
+  if(a.method==='eth_chainId')return '0x1237';
+  if(a.method==='wallet_getCapabilities'||a.method==='wallet_sendCalls'||a.method==='wallet_getCallsStatus'){
+    if(!${batch}){var e=new Error('The method does not exist / is not available.');e.code=-32601;throw e}
+    if(a.method==='wallet_getCapabilities')return {'0x1237':{atomic:{status:'supported'}}};
+    if(a.method==='wallet_sendCalls'){window.__sent.push(a.params[0]);return {id:'0xb47c4'}}
+    return {status:200,atomic:true,receipts:[{transactionHash:'0x'+'aa'.repeat(32),status:'0x1'}]};
+  }
+  if(a.method==='eth_estimateGas'){window.__estimated=(window.__estimated||0)+1;return '0x7f290'}
+  if(a.method==='eth_sendTransaction'){window.__sent.push(a.params[0]);return '0x'+String(window.__sent.length).padStart(64,'0')}
+  if(a.method==='eth_getTransactionReceipt')return {status:'0x1'};
+  return null},on:function(){},removeListener:function(){}};`;
+// type into one of the desk's fields the way a person does, so React hears it
+const typeInto = (label, value) => `(() => { const i = document.querySelector('input[aria-label="${label}"]'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, ${JSON.stringify(value)}); i.dispatchEvent(new Event('input', { bubbles: true })); })()`;
+const clickText = (selector, text) => `[...document.querySelectorAll('${selector}')].find((b) => b.textContent.trim() === ${JSON.stringify(text)}).click()`;
+const until = async (page, expr, ms = 15_000) => {
+  const end = Date.now() + ms;
+  for (;;) {
+    const v = await evaluate(page, expr);
+    if (v || Date.now() > end) return v;
+    await wait(250);
+  }
+};
+async function loanDesk(batch, path = "/loan") {
+  // a wallet connected in an earlier test is forgotten first, and again when this page closes
+  const forget = "try{localStorage.removeItem('annum-wallet')}catch(e){};";
+  const opened = await open(chrome, SITE + path, { scale: 1, before: forget + FAKE_CHAIN + fakeWallet(batch) });
+  const page = { ...opened, done: async () => { await evaluate(opened, forget).catch(() => {}); await opened.done(); } };
+  await evaluate(page, `document.querySelector('[data-wallet="connect"]').click()`);
+  await wait(500);
+  await evaluate(page, `document.querySelector('[data-wallet-choice="injected"]').click()`);
+  await until(page, `/1,800\\.00 USDG/.test(document.querySelector('.quote').innerText)`);
+  return page;
+}
+const text = (page, selector = "body") => evaluate(page, `document.querySelector('${selector}').innerText`);
+const steps = (page) => evaluate(page, `JSON.stringify([...document.querySelectorAll('[data-loan="steps"] li')].map((l) => [l.querySelector('span').textContent, l.querySelector('small')?.textContent ?? '', l.dataset.state ?? '']))`).then(JSON.parse);
+
+test("the loan page, before anything is deployed: real Morpho figures, no rate shown, and borrowing alone still offered", async () => {
+  const { html } = await get("/loan");
+  const t = seen(html);
+  for (const w of ["Borrow at a rate that stays put.", "Fixed-rate loan", "What your wallet will do, in order", "Post 10.0000 NVDA on Morpho", "Borrow 500.00 USDG from Morpho", "Lock 500.00 USDG at the fixed rate for 30 days", "No live Morpho USDG market takes USDG or TSLA as collateral today.", "Morpho liquidates at", "A safe loan to value."]) assert.ok(t.includes(w), `the loan page lacks "${w}"`);
+  const seg = html.slice(html.indexOf('data-loan="collateral"'));
+  const buttons = [...seg.slice(0, seg.indexOf("</span>")).matchAll(/<button([^>]*)>([A-Z]+)<\/button>/g)].map((m) => [m[2], /disabled/.test(m[1])]);
+  assert.deepEqual(buttons, [["USDG", true], ["NVDA", false], ["TSLA", true], ["SPY", false]], "a collateral with no live market cannot be picked");
+  const b = html.match(/<button[^>]*>Borrow and lock<\/button>/)?.[0] ?? "";
+  assert.ok(b.includes("disabled"), "Borrow and lock is disabled before the contracts are live");
+  const days = html.split('class="seg"').slice(1).map((b) => [...b.slice(0, b.indexOf("</span>")).matchAll(/>(\d+)<small>days?<\/small><\/button>/g)].map((m) => Number(m[1]))).find((d) => d[0] === 7) ?? [];
+  assert.deepEqual(days, [7, 30, 90, 180], "the loan desk offers every term");
+  assert.ok(!/\d% (a year )?fee|fee of \d/i.test(t), "no fee percentage on the loan page");
+  const home = seen((await get("/")).html);
+  assert.ok(home.includes("Fixed-rate loans in one step.") && (await get("/")).html.includes('href="/loan"'), "the homepage has the section and links the desk");
+  assert.ok((await get("/lock")).html.includes('href="/loan"'), "the lock page points at the loan desk");
+  for (const p of ["/docs/sdk", "/docs/mcp"]) assert.ok(seen((await get(p)).html).includes(p.endsWith("sdk") ? "prepareFixedLoan" : "prepare_fixed_loan"), `${p} documents the fixed loan`);
+});
+
+test("the loan desk leads with the collateral of markets Annum has a rate pool for, then the stock tokens", async () => {
+  pooled.on = true;
+  try {
+    const { html } = await get("/loan?pooled");
+    const t = seen(html);
+    const seg = html.slice(html.indexOf('data-loan="collateral"'));
+    const buttons = [...seg.slice(0, seg.indexOf("</span>")).matchAll(/<button([^>]*)>([A-Za-z]+)<\/button>/g)].map((m) => [m[2], /disabled/.test(m[1]), /class="on"/.test(m[1])]);
+    assert.deepEqual(buttons, [["USDe", false, true], ["USDG", true, false], ["NVDA", false, false], ["TSLA", true, false], ["SPY", false, false]], "the market with a pool comes first and is the one picked");
+    for (const w of ["Annum has a rate pool for USDe.", "USDe / USDG", "Post 1,000.0000 USDe on Morpho", "Lock 500.00 USDG at the fixed rate for 30 days"]) assert.ok(t.includes(w), `the loan page lacks "${w}"`);
+  } finally {
+    pooled.on = false;
+  }
+});
+
+test("the loan desk with a wallet that batches: the loan to value, one wallet_sendCalls with approve, supplyCollateral, borrow, approve, lock", { skip: !hasChrome() && "Chrome is not installed" }, async () => {
+  live.on = true;
+  try {
+    const page = await loanDesk(true);
+    await until(page, `/4\\.40%/.test(document.querySelector('.quote').innerText)`);
+    const q = (await text(page, ".quote")).replace(/\s+/g, " ");
+    // 10 tokens at 180 USDG back 500 USDG: 27.8% of value, safe to 50.0% (four fifths of 62.5%)
+    for (const w of ["NVDA / USDG", "Collateral value 1,800.00 USDG", "Loan to value 27.8%", "Safe up to 50.0%", "Morpho liquidates at 62.5%", "NVDA can fall 55.6% before liquidation", "Fixed rate 4.40%", "Margin held by the lock 5.11 USDG", "Fee, paid once 0.08 USDG", "USDG in your wallet after 494.81 USDG", "fixed 1.89USDG"]) assert.ok(q.toLowerCase().includes(w.toLowerCase()), `the quote lacks "${w}": ${q}`);
+    assert.match(await text(page, ".form"), /Up to 900\.00 USDG keeps this loan at a safe loan to value/);
+    assert.equal(await evaluate(page, `!!document.querySelector('[data-loan="no-rate"]')`), false, "no notice while a rate is quoted");
+
+    // past the safe loan to value the button closes and says the most that is safe
+    await evaluate(page, typeInto("Borrow", "900.01"));
+    await until(page, `/past the safe loan to value/.test(document.querySelector('.act').innerText)`);
+    assert.match(await text(page, ".act"), /That is past the safe loan to value\. This collateral borrows up to 900\.00 USDG/);
+    assert.equal(await evaluate(page, `[...document.querySelectorAll('.act button')].find((b) => b.textContent === 'Borrow and lock').disabled`), true);
+    await evaluate(page, typeInto("NVDA to post", "26"));
+    await until(page, `/holds 25\\.0000 NVDA/.test(document.querySelector('.act').innerText)`);
+    await evaluate(page, typeInto("NVDA to post", "10"));
+    await evaluate(page, typeInto("Borrow", "500"));
+    await until(page, `[...document.querySelectorAll('.act button')].some((b) => b.textContent === 'Borrow and lock' && !b.disabled)`);
+    assert.deepEqual((await steps(page)).map((s) => s[0]), ["Approve NVDA for Morpho", "Post 10.0000 NVDA on Morpho", "Borrow 500.00 USDG from Morpho", "Approve USDG for the lock", "Lock 500.00 USDG at the fixed rate for 30 days"]);
+
+    await evaluate(page, clickText(".act button", "Borrow and lock"));
+    await until(page, `/Done\\./.test(document.querySelector('.act').innerText)`);
+    const calls = JSON.parse(await evaluate(page, `JSON.stringify(window.__calls)`));
+    assert.deepEqual(calls.filter((m) => m.startsWith("wallet_") || m === "eth_sendTransaction").slice(0, 3), ["wallet_getCapabilities", "wallet_sendCalls", "wallet_getCallsStatus"], "capabilities first, then one batch");
+    assert.ok(!calls.includes("eth_sendTransaction"), "nothing is sent one by one when the wallet batches");
+    const sent = JSON.parse(await evaluate(page, `JSON.stringify(window.__sent)`));
+    assert.equal(sent.length, 1, "one batch");
+    assert.equal(sent[0].from, WALLET);
+    assert.equal(sent[0].chainId, "0x1237");
+    assert.equal(sent[0].atomicRequired, true, "all or nothing");
+    assert.deepEqual(sent[0].calls.map((c) => c.to.toLowerCase()), [NVDA, MORPHO_BLUE, MORPHO_BLUE, USDG_TOKEN, SWAPS]);
+    assert.deepEqual(sent[0].calls.slice(0, 4).map((c) => c.data.slice(0, 10)), [SEL.approve, SEL.supplyCollateral, SEL.borrow, SEL.approve]);
+    assert.ok(sent[0].calls.every((c) => c.value === "0x0"));
+    // the borrow's amount is the 500 USDG typed, in units; the collateral the 10 tokens
+    assert.equal(BigInt("0x" + sent[0].calls[2].data.slice(10 + 64 * 5, 10 + 64 * 6)), 500_000_000n);
+    assert.equal(BigInt("0x" + sent[0].calls[1].data.slice(10 + 64 * 5, 10 + 64 * 6)), 10n * 10n ** 18n);
+    assert.ok(sent[0].calls[4].data.includes((500_000_000n).toString(16).padStart(64, "0")), "the lock covers exactly what is borrowed");
+    assert.deepEqual((await steps(page)).map((s) => s[2]), ["done", "done", "done", "done", "done"]);
+    assert.match(await text(page, '[data-loan="steps"]'), /One signature, sent together/i);
+    assert.deepEqual(page.logs, []);
+    await page.done();
+  } finally {
+    live.on = false;
+  }
+});
+
+test("the loan desk with a wallet that cannot batch: the same five steps one after another, numbered, each waited for", { skip: !hasChrome() && "Chrome is not installed" }, async () => {
+  live.on = true;
+  try {
+    const page = await loanDesk(false);
+    await until(page, `[...document.querySelectorAll('.act button')].some((b) => b.textContent === 'Borrow and lock' && !b.disabled)`);
+    await evaluate(page, clickText(".act button", "Borrow and lock"));
+    // part way through: an earlier step is done while a later one still waits
+    const mid = await until(page, `(() => { const s = [...document.querySelectorAll('[data-loan="steps"] li')].map((l) => l.dataset.state); return s.includes('done') && s.includes('wait') ? JSON.stringify(s) : '' })()`);
+    assert.ok(mid, "the list shows progress step by step");
+    assert.match(await text(page, '[data-loan="steps"]'), /This wallet cannot batch, so it asks for each step/i);
+    await until(page, `/Done\\./.test(document.querySelector('.act').innerText)`, 30_000);
+    const calls = JSON.parse(await evaluate(page, `JSON.stringify(window.__calls)`));
+    assert.ok(calls.indexOf("wallet_getCapabilities") < calls.indexOf("eth_sendTransaction"), "capabilities are checked first");
+    assert.ok(!calls.includes("wallet_sendCalls"), "no batch is tried on a wallet that cannot");
+    const sent = JSON.parse(await evaluate(page, `JSON.stringify(window.__sent)`));
+    assert.deepEqual(sent.map((c) => c.to.toLowerCase()), [NVDA, MORPHO_BLUE, MORPHO_BLUE, USDG_TOKEN, SWAPS], "the same calls in the same order");
+    assert.deepEqual(sent.slice(0, 4).map((c) => c.data.slice(0, 10)), [SEL.approve, SEL.supplyCollateral, SEL.borrow, SEL.approve]);
+    assert.ok(sent.every((c) => c.from === WALLET));
+    // each step is estimated on its own, only after the step before it has its receipt, and sent with room: an
+    // estimate of 520,848 (0x7f290) goes out as a limit of 711,060 (0xad994)
+    assert.deepEqual(sent.map((c) => c.gas), Array(5).fill("0xad994"), "every step carries a gas limit with room");
+    const order = calls.filter((m) => ["eth_estimateGas", "eth_sendTransaction", "eth_getTransactionReceipt"].includes(m)).join(" ").replace(/(eth_getTransactionReceipt ?)+/g, "receipt ").trim();
+    assert.equal(order, Array(5).fill("eth_estimateGas eth_sendTransaction receipt").join(" "), "estimate, send, wait, for each step in turn");
+    assert.deepEqual((await steps(page)).map((s) => s[2]), ["done", "done", "done", "done", "done"]);
+    assert.equal(await evaluate(page, `document.querySelectorAll('.act a.lnk').length`), 5, "a link to each transaction");
+    assert.deepEqual(page.logs, []);
+    await page.done();
+  } finally {
+    live.on = false;
+  }
+});
+
+test("the loan desk with no rate: it says so, never shows one, waits by default, and borrows only when asked", { skip: !hasChrome() && "Chrome is not installed" }, async () => {
+  live.on = true;
+  try {
+    const page = await loanDesk(true, `/loan?market=${MARKET_2}`);
+    await until(page, `!!document.querySelector('[data-loan="no-rate"]')`);
+    const notice = (await text(page, '[data-loan="no-rate"]')).replace(/\s+/g, " ");
+    assert.match(notice, /Not available yet\. This pool has no liquidity yet\. Borrowing on Morpho still works\./i);
+    assert.match(notice, /Nothing is sent\. This page asks for the rate again every 20 seconds/);
+    const q = (await text(page, ".quote")).replace(/\s+/g, " ");
+    assert.match(q, /SPY \/ USDG/);
+    assert.match(q, /Fixed rate Not available yet/i);
+    assert.match(q, /Margin held by the lock Shown with the rate/i);
+    assert.match(q, /if the rate never moved/i);
+    assert.ok(!/4\.40%/.test(q) && !/\d{4}, fixed/i.test(q), "no fixed rate or fixed cost is shown");
+    assert.equal(await evaluate(page, `[...document.querySelectorAll('.act button')].find((b) => b.textContent === 'Borrow and lock').disabled`), true, "waiting sends nothing");
+    assert.match(await text(page, ".act"), /The fixed rate is not available yet/);
+
+    await evaluate(page, clickText('[data-loan="no-rate"] button', "Borrow only"));
+    await until(page, `[...document.querySelectorAll('.act button')].some((b) => b.textContent === 'Borrow only' && !b.disabled)`);
+    assert.match(await text(page, '[data-loan="no-rate"]'), /You borrow now at Morpho's floating rate/);
+    assert.match((await text(page, ".quote")).replace(/\s+/g, " "), /Fixed rate Not locked/i);
+    assert.deepEqual((await steps(page)).map((s) => s[0]), ["Approve SPY for Morpho", "Post 10.0000 SPY on Morpho", "Borrow 500.00 USDG from Morpho"]);
+    await evaluate(page, clickText(".act button", "Borrow only"));
+    await until(page, `/Done\\./.test(document.querySelector('.act').innerText)`);
+    const sent = JSON.parse(await evaluate(page, `JSON.stringify(window.__sent)`));
+    assert.deepEqual(sent[0].calls.map((c) => c.to.toLowerCase()), [SPY, MORPHO_BLUE, MORPHO_BLUE], "the Morpho loan alone");
+    assert.ok(!JSON.stringify(sent).toLowerCase().includes(SWAPS), "no call to Annum when nothing is locked");
+    assert.deepEqual(page.logs, []);
+    await page.done();
+  } finally {
+    live.on = false;
+  }
+});
+
+const SENTENCE = "Rates open when this market has liquidity. Provide it and earn from every trade";
+
+test("liquidity is an action in the menu, beside Lock, Earn and Caps, and the homepage has its chapter with the vaults' own figures", async () => {
+  const fresh = async (p) => (await fetch(SITE + p)).text();
+  const html = await fresh("/");
+  const header = html.slice(html.indexOf("<header"), html.indexOf("</header>"));
+  const nav = [...header.slice(header.indexOf('class="nav"')).matchAll(/<a [^>]*href="(\/[a-z]*)"/g)].map((m) => m[1]).slice(0, 9);
+  assert.deepEqual(nav, ["/token", "/markets", "/loan", "/lock", "/earn", "/caps", "/liquidity", "/curve", "/practice"]);
+  const group = (title) => { const at = html.indexOf(`>${title}</span>`); return html.slice(at, html.indexOf("</ul>", at)); };
+  assert.ok(group("Fix a rate").includes('href="/liquidity"'), "liquidity sits with the actions");
+  assert.ok(!group("Read the market").includes('href="/liquidity"'), "liquidity is not under Read the market");
+
+  const chapter = (h) => h.slice(h.indexOf('<section class="ch" id="liquidity"'), h.indexOf('<section class="ch" id="builders"'));
+  const before = chapter(html);
+  assert.ok(seen(before).includes("Stand behind the fixed rate."), "the chapter's title");
+  assert.ok(seen(before).includes("No vault is live yet."), "before deployment the chapter shows no vault and says so");
+  assert.ok(before.includes('href="/liquidity"'), "the chapter links the liquidity page");
+  for (const w of ["Swap fees, cap premiums and the pools' side of every swap", "can be a loss"]) assert.ok(seen(before).includes(w), `the chapter lacks "${w}"`);
+  assert.ok(!/\d\s?%/.test(seen(before)), "no percentage in the chapter");
+
+  live.on = true;
+  try {
+    const now = chapter(await fresh("/"));
+    const rows = [...now.matchAll(/<td class="nm">([^<]+)<small>([^<]+)<\/small><\/td><td class="big">([^<]+)<\/td><td>([^<]+)<\/td>/g)].map((m) => m.slice(1, 5));
+    assert.deepEqual(rows, ["USDe", "syrupUSDG", "mGLO", "mGLO-2", "spUSDG"].map((s) => [`${s} market`, `aLIQ-${s}`, "0", "1.0000"]), "five vaults with what they hold and their share price");
+    assert.ok(now.includes('href="/liquidity"'));
+    assert.ok(!seen(now).includes("No vault is live yet."));
+  } finally {
+    live.on = false;
+  }
+});
+
+test("a desk whose market has no liquidity says rates open with liquidity and leads to the liquidity page, and never shows a rate", { skip: !hasChrome() && "Chrome is not installed" }, async () => {
+  // before deployment there is no pool to fill, so the notice is not shown
+  for (const p of ["/lock", "/earn", "/caps"]) assert.ok(!(await get(p)).html.includes("data-no-liquidity"), `${p}: the notice shows before deployment`);
+  live.on = true;
+  try {
+    for (const [path, label, row] of [["/lock", "Lock this rate", /Locked rate Opens with liquidity/i], ["/earn", "Deposit at a fixed rate", /Fixed rate Opens with liquidity/i], ["/caps", "Buy this cap", /caps open when this market has liquidity/i]]) {
+      const page = await open(chrome, `${SITE}${path}?market=${MARKET_2}`, { scale: 1, before: FAKE_CHAIN });
+      await until(page, `!!document.querySelector('[data-no-liquidity]')`);
+      const notice = (await text(page, "[data-no-liquidity]")).replace(/\s+/g, " ");
+      assert.ok(notice.includes(SENTENCE), `${path}: the notice reads "${notice}"`);
+      assert.match(notice, /can also lose/, `${path}: the notice says a vault can lose`);
+      assert.equal(await evaluate(page, `document.querySelector('[data-no-liquidity] a').getAttribute('href')`), "/liquidity", `${path}: the button leads to /liquidity`);
+      assert.equal(await evaluate(page, `[...document.querySelectorAll('.act button')].find((b) => b.textContent === ${JSON.stringify(label)}).disabled`), true, `${path}: the action stays closed`);
+      assert.match(await text(page, ".act"), /This pool has no liquidity yet/, `${path}: the reason under the button`);
+      assert.match((await text(page, ".quote")).replace(/\s+/g, " "), row, `${path}: the quote panel`);
+      assert.deepEqual(page.logs, []);
+      await page.done();
+    }
+    // a market whose pool does quote shows its rate and no notice
+    const page = await open(chrome, `${SITE}/lock?market=${MARKET}`, { scale: 1, before: FAKE_CHAIN });
+    await until(page, `/4\\.40%/.test(document.querySelector('.quote').innerText)`);
+    assert.equal(await evaluate(page, `!!document.querySelector('[data-no-liquidity]')`), false, "a market with a rate shows no notice");
+    await page.done();
+    // the loan desk's own notice names the same doorway
+    const loan = await loanDesk(true, `/loan?market=${MARKET_2}`);
+    await until(loan, `!!document.querySelector('[data-loan="no-rate"] [data-no-liquidity]')`);
+    assert.ok((await text(loan, '[data-loan="no-rate"]')).replace(/\s+/g, " ").includes(SENTENCE));
+    assert.equal(await evaluate(loan, `document.querySelector('[data-loan="no-rate"] a').getAttribute('href')`), "/liquidity");
+    await loan.done();
+  } finally {
+    live.on = false;
+  }
+});
+
+test("the header fits with its nine links on a wide screen", { skip: !hasChrome() && "Chrome is not installed" }, async () => {
+  for (const width of [1181, 1280, 1440]) {
+    const page = await open(chrome, SITE + "/loan", { scale: 1, before: FAKE_CHAIN });
+    await page.send("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: false });
+    await wait(400);
+    const m = JSON.parse(await evaluate(page, `(() => { const hd = document.getElementById('hd'); const nav = hd.querySelector('.nav'); const tops = [...nav.querySelectorAll('a')].map((a) => Math.round(a.getBoundingClientRect().top)); const brand = hd.querySelector('.brand').getBoundingClientRect(); return JSON.stringify({ page: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth, links: tops.length, rows: new Set(tops).size, gap: Math.round(nav.getBoundingClientRect().left - brand.right), right: Math.round(hd.querySelector('.buy').getBoundingClientRect().right) }); })()`));
+    assert.equal(m.links, 9);
+    assert.equal(m.rows, 1, `${width}: the nav wraps`);
+    assert.ok(m.page <= m.cw, `${width}: the page is wider than the screen`);
+    assert.ok(m.gap >= 24, `${width}: the nav runs into the wordmark (${m.gap}px)`);
+    assert.ok(m.right <= width, `${width}: Launch app is cut off`);
+    await page.done();
+  }
 });
 
 test("the wallet button: a phone with no wallet goes to the MetaMask app on this page, a desktop to the download", { skip: !hasChrome() && "Chrome is not installed" }, async () => {

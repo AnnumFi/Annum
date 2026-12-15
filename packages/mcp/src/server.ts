@@ -1,10 +1,10 @@
 // The Annum MCP server: Morpho's real USDG rates, Annum's curve and quotes, and unsigned transactions to lock a rate,
-// earn a fixed rate or buy a cap, as tools an AI agent can call. Read-only and keyless by design: it prepares
+// take a fixed-rate loan in one step, earn a fixed rate or buy a cap, as tools an AI agent can call. Read-only and keyless by design: it prepares
 // transactions, it never signs or sends one. Amounts are taken and given as decimal text (USDG, percent a year) and also
 // returned in raw units.
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { Annum, formatRate, formatUsdg, parseRate, parseUsdg, type Tx } from "annum-sdk";
+import { Annum, formatFixed, formatRate, formatUsdg, parseFixed, parseRate, parseUsdg, type Tx } from "annum-sdk";
 
 export interface ServerOptions {
   /** the engine's API root; defaults to the public engine at https://annumfi.fun/api/engine */
@@ -13,7 +13,7 @@ export interface ServerOptions {
   rpcUrl?: string;
 }
 
-const VERSION = "0.2.0";
+const VERSION = "0.3.0";
 const big = (_k: string, x: unknown) => (typeof x === "bigint" ? x.toString() : x);
 const text = (v: unknown) => ({ content: [{ type: "text" as const, text: JSON.stringify(v, big, 2) }] });
 const fail = (m: string) => ({ content: [{ type: "text" as const, text: m }], isError: true });
@@ -94,6 +94,42 @@ export function createServer(o: ServerOptions = {}): McpServer {
       if (limit === null) throw new Error(`no locked rate to protect: ${q.reason ?? "quote unavailable"}`);
       const txs = await annum.prepareLock({ pool: poolOf(a.market, "borrow", a.term), notional, margin: parseUsdg(a.margin), maxFee: fee + fee / 10n + 1n, limitRate: limit, wallet: a.wallet as `0x${string}`, autoRoll: a.autoRoll, rollLimit: a.rollLimit ? parseRate(a.rollLimit) : 0n });
       return { chainId: 4663, quote: readable(q), maxRate: formatRate(limit), transactions: txJson(txs) };
+    }),
+  );
+
+  server.registerTool("prepare_fixed_loan", { title: "Prepare: a fixed-rate loan in one step", description: "The ordered, unsigned calls for a fixed-rate loan on a Morpho USDG market: approve the collateral for Morpho (if needed), supplyCollateral, borrow, approve USDG for Annum (if needed), then lock the rate of exactly the borrowed amount for the term. Send them as one EIP-5792 batch (wallet_sendCalls) or one after another, in order. The loan must open at or under the safe LTV, four fifths of the market's liquidation LTV; the answer gives the LTV. When Annum has no rate for the market yet, `fixed` is false, `lock.reason` says why and `calls` is empty: no rate is ever made up. Pass borrowOnly to get the calls for the Morpho loan alone, at the floating rate. Never sends anything.", inputSchema: { market: id32, term, wallet: addr, collateral: z.string().regex(/^\d+(\.\d{1,18})?$/).describe('collateral to post now, in whole tokens of the market\'s collateral (for example "10" or "0.5"; "0" when enough is already posted)'), borrow: usdg("USDG to borrow; the lock covers exactly this"), borrowOnly: z.boolean().optional().describe("true: leave the lock out and borrow at Morpho's floating rate"), maxRate: pct("the most fixed rate to accept").optional(), autoRoll: z.boolean().optional() } }, (a) =>
+    run(async () => {
+      const row = (await annum.board()).rows.find((r) => r.id.toLowerCase() === a.market.toLowerCase());
+      if (!row || row.collateral.decimals === null) throw new Error("this market is not a live Morpho USDG market on the rate board");
+      const dec = row.collateral.decimals;
+      const sym = row.collateral.symbol ?? "collateral";
+      const r = await annum.prepareFixedLoan({ market: a.market as `0x${string}`, collateral: parseFixed(a.collateral, dec), borrow: parseUsdg(a.borrow), term: a.term, wallet: a.wallet as `0x${string}`, borrowOnly: a.borrowOnly, maxRate: a.maxRate ? parseRate(a.maxRate) : undefined, autoRoll: a.autoRoll });
+      const u = (v: bigint | null) => (v === null ? null : `${formatUsdg(v)} USDG`);
+      const p = (v: bigint | null) => (v === null ? null : formatRate(v));
+      return {
+        chainId: 4663,
+        market: r.market,
+        termDays: r.term,
+        fixed: r.fixed,
+        loan: {
+          collateral: sym,
+          collateralAdded: `${formatFixed(r.collateral.added, dec)} ${sym}`,
+          collateralTotal: `${formatFixed(r.collateral.total, dec)} ${sym}`,
+          collateralValue: u(r.collateral.value),
+          debtBefore: u(r.debt.before),
+          borrow: u(r.debt.borrow),
+          debtAfter: u(r.debt.after),
+          ltv: p(r.ltv),
+          safeLtv: p(r.safeLtv),
+          liquidationLtv: p(r.lltv),
+          safeBorrow: u(r.safeBorrow),
+          raw: { collateralAdded: r.collateral.added, collateralTotal: r.collateral.total, price: r.collateral.price, debtAfter: r.debt.after, ltv: r.ltv, safeLtv: r.safeLtv, lltv: r.lltv },
+        },
+        floating: { rateNow: p(r.floating.apr), termCostIfItNeverMoved: u(r.floating.cost) },
+        lock: { available: r.lock.available, reason: r.lock.reason, pool: r.lock.pool, fixedRate: p(r.lock.rate), maxRate: p(r.lock.maxRate), fee: u(r.lock.fee), margin: u(r.lock.margin), termCost: u(r.lock.cost) },
+        note: r.fixed ? "Send the calls in order, as one batch or one by one. One by one, estimate each call's gas only after the call before it has landed, and send it with a quarter more plus 60,000: the same call costs more a block later." : a.borrowOnly ? "Borrow only: this loan floats at Morpho's rate. No lock is in the calls." : "No calls: Annum has no rate for this loan yet. Wait, or ask again with borrowOnly to borrow at the floating rate.",
+        calls: r.calls.map((c) => ({ step: c.step, chainId: c.chainId, to: c.to, data: c.data, value: c.value.toString(), description: c.description })),
+      };
     }),
   );
 

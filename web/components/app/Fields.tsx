@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import type { ReactNode } from "react";
 import { useLive } from "@/components/Live";
 import { marketName, rate } from "@/lib/format";
@@ -65,5 +66,17 @@ export function Amount({ label, value, onChange, unit = "USDG", help }: { label:
 export function Row({ k, children, off }: { k: string; children: ReactNode; off?: boolean }) {
   return (
     <div className="row"><span>{k}</span><span className={off ? "off" : undefined}>{children}</span></div>
+  );
+}
+
+/** Shown on a desk whose market has a pool with nothing in it: no rate is made up, and the way to open one is named. */
+export function OpensWithLiquidity() {
+  return (
+    <div className="nr" role="status" data-no-liquidity="">
+      <span className="mono">No rate yet</span>
+      <p className="nr-t nr-s">Rates open when this market has liquidity. Provide it and earn from every trade.</p>
+      <p className="nr-n">A vault takes its pools&apos; fees and cap premiums, and their side of every swap, so it can also lose.</p>
+      <span className="nr-o"><Link className="cta pri" href="/liquidity">Provide liquidity <i>&rarr;</i></Link></span>
+    </div>
   );
 }

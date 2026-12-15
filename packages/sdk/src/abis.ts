@@ -12,6 +12,8 @@ export const MorphoAbi = parseAbi([
   "function feeRecipient() view returns (address)",
   "function isIrmEnabled(address irm) view returns (bool)",
   `function accrueInterest(${MARKET_PARAMS} marketParams)`,
+  `function supplyCollateral(${MARKET_PARAMS} marketParams, uint256 assets, address onBehalf, bytes data)`,
+  `function borrow(${MARKET_PARAMS} marketParams, uint256 assets, uint256 shares, address onBehalf, address receiver) returns (uint256 assetsBorrowed, uint256 sharesBorrowed)`,
   `event CreateMarket(bytes32 indexed id, ${MARKET_PARAMS} marketParams)`,
   "event SetFee(bytes32 indexed id, uint256 newFee)",
   "event Supply(bytes32 indexed id, address indexed caller, address indexed onBehalf, uint256 assets, uint256 shares)",
@@ -21,6 +23,9 @@ export const MorphoAbi = parseAbi([
   "event Liquidate(bytes32 indexed id, address indexed caller, address indexed borrower, uint256 repaidAssets, uint256 repaidShares, uint256 seizedAssets, uint256 badDebtAssets, uint256 badDebtShares)",
   "event AccrueInterest(bytes32 indexed id, uint256 prevBorrowRate, uint256 interest, uint256 feeShares)",
 ]);
+
+/** A Morpho market's oracle: the price of one unit of collateral in loan token units, scaled by 1e36. */
+export const MorphoOracleAbi = parseAbi(["function price() view returns (uint256)"]);
 
 export const IrmAbi = parseAbi([
   `function borrowRateView(${MARKET_PARAMS} marketParams, ${MARKET} market) view returns (uint256)`,

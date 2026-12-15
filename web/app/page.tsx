@@ -6,8 +6,8 @@ import { EarnLedger } from "@/components/home/EarnLedger";
 import { Hero } from "@/components/home/Hero";
 import { Rail } from "@/components/home/Rail";
 import { Sentence } from "@/components/home/Sentence";
-import { clock, getBoard, getBurns, getHistory, getLookback } from "@/lib/data";
-import { compact, dateShort, rate, usdg } from "@/lib/format";
+import { clock, getBoard, getBurns, getHistory, getLookback, getVaults } from "@/lib/data";
+import { compact, dateShort, fixed, rate, usdg } from "@/lib/format";
 import { realizedSeries, wadToPct } from "@/lib/series";
 import { SITE, TERM_DAYS } from "@/lib/site";
 
@@ -16,7 +16,7 @@ export const metadata = { alternates: { canonical: SITE.url + "/" } };
 const I = (n: number) => ({ ["--i" as string]: n });
 
 export default async function Home() {
-  const [board, burns] = await Promise.all([getBoard(), getBurns()]);
+  const [board, burns, { vaults }] = await Promise.all([getBoard(), getBurns(), getVaults()]);
   const tokenLive = !!burns.token;
   const now = clock();
   const top = board.rows[0] ?? null;
@@ -108,6 +108,14 @@ export default async function Home() {
               <li><b>The term ends.</b>The lock settles on its own, or renews if you asked it to. Nothing to unwind.</li>
             </ol>
 
+            <div className="try rv" id="one-step">
+              <div>
+                <h3>Fixed-rate loans in one step.</h3>
+                <p>No loan yet? Pick NVDA, TSLA or SPY as collateral, an amount and a term. Your wallet posts the collateral on Morpho, borrows the USDG and locks the rate together. You see the loan to value and the cost of the term before you sign.</p>
+              </div>
+              <div className="ctas"><Link className="cta pri" href="/loan">Borrow at a fixed rate <i>&rarr;</i></Link></div>
+            </div>
+
             <div className="try rv">
               <div>
                 <h3>Try it before the contracts are live.</h3>
@@ -198,14 +206,53 @@ export default async function Home() {
               <div className="vault">
                 <h3>Vaults behind the pools.</h3>
                 <div className="tick"><span>4<small>Terms served</small></span><span>8<small>Pools a vault</small></span><span>10%<small>Kept idle</small></span></div>
-                <p>Each market has its own vault. One deposit spreads across that market&apos;s 7, 30, 90 and 180 day pools from the start, so every term has a price. Vaults open with the contracts.</p>
+                <p>Each market has its own vault. One deposit spreads across that market&apos;s 7, 30, 90 and 180 day pools from the start, so every term has a price once the vault holds USDG.</p>
               </div>
             </div>
           </section>
 
-          <section className="ch" id="builders">
-            <div className="ch-top mono"><span>Chapter six</span><span>SDK and MCP</span></div>
+          <section className="ch" id="liquidity">
+            <div className="ch-top mono"><span>Chapter six</span><span>Liquidity</span></div>
             <span className="ch-n rv">06</span>
+            <h2 className="rv" style={I(1)}>Stand behind <em>the fixed rate.</em></h2>
+            <p className="lede plain rv" style={I(2)}>Every lock, fixed deposit and cap needs someone on the other side. A liquidity vault is that side. Each market has its own, spread across that market&apos;s pools for every term.</p>
+
+            <Boundary label="The vaults">
+              {vaults.length ? (
+                <div className="tbl-w rv" id="home-vaults">
+                  <table className="tbl">
+                    <thead><tr><th>Vault</th><th>Holds</th><th>Share price</th><th className="hide-s">Can leave now</th><th className="hide-s">Fees, past week</th></tr></thead>
+                    <tbody>
+                      {vaults.map((v) => (
+                        <tr key={v.vault}>
+                          <td className="nm">{v.name.replace(/^Annum Liquidity, /, "")}<small>{v.symbol}{v.depositsPaused ? ", deposits paused" : ""}</small></td>
+                          <td className="big">{compact(v.totalAssets)}</td>
+                          <td>{fixed(v.sharePrice, 6, 4)}</td>
+                          <td className="hide-s">{compact(v.available)}</td>
+                          <td className="hide-s">{v.fees.week ? usdg(v.fees.week) : "n/a"}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  <p className="tbl-n">Read from the vault contracts, in USDG. A vault that holds nothing has no rate to give, so its market&apos;s desks say so until someone deposits.</p>
+                </div>
+              ) : (
+                <p className="tbl-n rv" id="home-vaults">No vault is live yet. Vaults are deployed with the contracts, and their figures show here when they are.</p>
+              )}
+            </Boundary>
+
+            <div className="try rv">
+              <div>
+                <h3>What a vault takes.</h3>
+                <p>Swap fees, cap premiums and the pools&apos; side of every swap. That side can be a loss: if rates move against the pools&apos; open positions, the share price falls.</p>
+              </div>
+              <div className="ctas"><Link className="cta pri" href="/liquidity">Provide liquidity <i>&rarr;</i></Link></div>
+            </div>
+          </section>
+
+          <section className="ch" id="builders">
+            <div className="ch-top mono"><span>Chapter seven</span><span>SDK and MCP</span></div>
+            <span className="ch-n rv">07</span>
             <h2 className="rv" style={I(1)}>For apps. <em>And for agents.</em></h2>
 
             <div className="code-sp rv">
@@ -251,8 +298,8 @@ export default async function Home() {
           </section>
 
           <section className="ch" id="token">
-            <div className="ch-top mono"><span>Chapter seven</span><span>Token</span></div>
-            <span className="ch-n rv">07</span>
+            <div className="ch-top mono"><span>Chapter eight</span><span>Token</span></div>
+            <span className="ch-n rv">08</span>
             <div className="tok rv" style={I(1)}>
               {tokenLive ? <h2>Live on Pons, with a <em>buyback and burn.</em></h2> : <h2>Launching on Pons, with a <em>buyback and burn.</em></h2>}
               <div>

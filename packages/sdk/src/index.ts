@@ -7,6 +7,8 @@ export * from "./twar.js";
 export * from "./annum-abis.js";
 export * from "./terms.js";
 export * from "./loans.js";
+export * from "./fixed-loan.js";
+export * from "./gas.js";
 export * from "./caps.js";
 export * from "./format.js";
 export * from "./client.js";

@@ -9,7 +9,7 @@ wallet to sign. It holds no key and sends nothing.
 ```
 
 Tools: `rate_board`, `market_history`, `rate_curve`, `lookback`, `wallet_loans`, `quote_lock`, `quote_earn`,
-`quote_cap`, `prepare_lock`, `prepare_earn`, `prepare_cap`, `positions`, `position`, `prepare_close`,
+`quote_cap`, `prepare_lock`, `prepare_fixed_loan`, `prepare_earn`, `prepare_cap`, `positions`, `position`, `prepare_close`,
 `prepare_settings`, `vaults`, `burns`, `engine_status`. Amounts go in as decimal text (USDG, percent a year). It reads from the public engine at https://annumfi.fun/api/engine;
 set `ANNUM_ENGINE_URL` to use your own. Full reference: https://annumfi.fun/docs/mcp.
 

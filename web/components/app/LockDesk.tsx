@@ -4,10 +4,10 @@ import { Action } from "@/components/Action";
 import { useLive } from "@/components/Live";
 import { useWallet, WalletStep } from "@/components/Wallet";
 import { annum, slip, useEngine } from "@/lib/client";
-import { dateShort, marketName, parseAmount, pct, plainReason, usdg } from "@/lib/format";
+import { dateShort, marketName, parseAmount, pct, noLiquidity, plainReason, usdg } from "@/lib/format";
 import { NOT_LIVE } from "@/lib/site";
 import type { Loans, LockQuote } from "@/lib/types";
-import { Amount, MarketSelect, Row, Terms } from "./Fields";
+import { Amount, MarketSelect, OpensWithLiquidity, Row, Terms } from "./Fields";
 import { Lookback } from "./Lookback";
 
 /** Lock your rate: a Morpho market, a loan size (or the connected wallet's own loan) and a term, answered by the
@@ -27,6 +27,8 @@ export function LockDesk({ initialMarket, now }: { initialMarket: string | null;
   const loan = loans.data?.loans.find((l) => l.market === market) ?? null;
   const q = useEngine<LockQuote>(market && notional && notional > 0n ? `/quote/lock?market=${market}&term=${term}&notional=${notional}` : null, 20_000);
   const quote = q.data;
+
+  const dry = !!quote && !quote.available && noLiquidity(quote.reason);
 
   let reason: string | null = null;
   if (!market) reason = "The rate board is not answering right now";
@@ -61,6 +63,7 @@ export function LockDesk({ initialMarket, now }: { initialMarket: string | null;
             <span className="mono">At the end</span>
             <span className="in"><input type="checkbox" checked={renew} onChange={(e) => setRenew(e.target.checked)} /><span>Renew for another {term} days at the rate then, sized to the loan as it is</span></span>
           </label>
+          {dry ? <OpensWithLiquidity /> : null}
         <Action
             step="Lock it"
             label="Lock this rate"
@@ -79,7 +82,7 @@ export function LockDesk({ initialMarket, now }: { initialMarket: string | null;
             <Row k="6 hour average">{pct(quote?.avgApr ?? row?.avgBorrowApr)}</Row>
             <Row k={`${term} days at today's rate`}>{quote?.costAtToday ? `${usdg(quote.costAtToday)} USDG` : "n/a"}</Row>
             <Row k="Margin to open">{quote ? `${usdg(quote.initialMargin)} USDG` : "n/a"}</Row>
-            <Row k="Locked rate" off={!quote?.available}>{quote?.available ? pct(quote.lockedRate) : NOT_LIVE}</Row>
+            <Row k="Locked rate" off={!quote?.available}>{quote?.available ? pct(quote.lockedRate) : dry ? "Opens with liquidity" : NOT_LIVE}</Row>
             <Row k="Fee, paid once" off={!quote?.available}>{quote?.available ? `${usdg(quote.fee)} USDG` : "0.20% a year of the loan, to start"}</Row>
           </div>
           <div className="get">

@@ -4,12 +4,15 @@ import { encodeFunctionData, maxUint256, type PublicClient } from "viem";
 import { createPublicClient, http } from "viem";
 import { robinhoodChain, PUBLIC_RPC, CHAIN_ID } from "./chain.js";
 import { USDG, MORPHO } from "./addresses.js";
-import { Erc20Abi } from "./abis.js";
+import { Erc20Abi, IrmAbi, MorphoAbi, MorphoOracleAbi } from "./abis.js";
 import { AnnumSwapsAbi, AnnumCapsAbi, AnnumOrdersAbi, AnnumVaultAbi } from "./annum-abis.js";
 import { readRate } from "./rates.js";
 import { readLoans } from "./loans.js";
 import { poolId, termDays, type Side } from "./terms.js";
-import type { MarketParams } from "./morpho.js";
+import { accrue, debtOf, type MarketParams, type MarketState } from "./morpho.js";
+import { collateralValue, ltvOf, safeBorrow, safeLtv, withSlip, type FixedLoan, type FixedLoanCall, type FixedLoanInput, type LoanMarket } from "./fixed-loan.js";
+import { sameAddress } from "./addresses.js";
+import { gasWithRoom } from "./gas.js";
 
 export interface AnnumAddresses {
   timelock: `0x${string}` | null;
@@ -69,7 +72,9 @@ export class Annum {
   constructor(o: AnnumOptions = {}) {
     this.engineUrl = (o.engineUrl ?? DEFAULT_ENGINE_URL).replace(/\/$/, "");
     this.client = o.client ?? (createPublicClient({ chain: robinhoodChain, transport: http(o.rpcUrl ?? PUBLIC_RPC) }) as PublicClient);
-    this.f = o.fetch ?? fetch;
+    // called bare, never as a method of this object: a browser's fetch refuses any `this` but its window
+    const f = o.fetch ?? fetch;
+    this.f = (input, init) => f(input, init);
     this.addrs = o.contracts ?? null;
   }
 
@@ -140,6 +145,13 @@ export class Annum {
     return { chainId: CHAIN_ID, to, data, value: 0n, description };
   }
 
+  /** The gas limit to send one prepared call with, from `from`: an estimate against the chain as it is now, with
+   *  room for a dearer block (see `gasWithRoom`). Ask only once the calls before it have landed, since each of them
+   *  changes what this one does. Throws, with the reason, when the call would revert as things stand. */
+  async gasFor(tx: Pick<Tx, "to" | "data"> & { value?: bigint }, from: `0x${string}`): Promise<bigint> {
+    return gasWithRoom(await this.client.estimateGas({ account: from, to: tx.to, data: tx.data, value: tx.value ?? 0n }));
+  }
+
   /** An approval of USDG for `spender` when the wallet's allowance is short (none otherwise). */
   async approvals(wallet: `0x${string}`, spender: `0x${string}`, amount: bigint, token: `0x${string}` = USDG): Promise<Tx[]> {
     const have = (await this.client.readContract({ address: token, abi: Erc20Abi, functionName: "allowance", args: [wallet, spender] })) as bigint;
@@ -161,6 +173,120 @@ export class Annum {
   /** Lock the rate of a Morpho loan: a payer swap on the borrow rate linked to the wallet's loan. */
   prepareLock(o: Omit<SwapInput, "payFixed" | "linkLoan">) {
     return this.prepareSwap({ ...o, payFixed: true, linkLoan: true });
+  }
+
+  /** What a loan on a Morpho USDG market starts from, read from the chain at one moment: the market's parameters, its
+   *  oracle's price, the USDG it can still lend, and (given a wallet) the collateral it has posted, what it owes with
+   *  interest accrued to the block, and the collateral and USDG it holds. */
+  async readLoanMarket(market: `0x${string}`, wallet?: `0x${string}`): Promise<LoanMarket> {
+    const morpho = MORPHO.blue as `0x${string}`;
+    const read = <T>(address: `0x${string}`, abi: unknown, functionName: string, args: unknown[] = []) => this.client.readContract({ address, abi, functionName, args } as never) as Promise<T>;
+    const tuple = <T extends object>(r: unknown, keys: (keyof T)[]): T => (Array.isArray(r) ? (Object.fromEntries(keys.map((k, i) => [k, r[i]])) as T) : (r as T));
+    const params = tuple<MarketParams>(await read(morpho, MorphoAbi, "idToMarketParams", [market]), ["loanToken", "collateralToken", "oracle", "irm", "lltv"]);
+    if (!sameAddress(params.loanToken, USDG)) throw new RangeError("this is not a Morpho USDG market");
+    const [stateRaw, posRaw, price, held, usdgHeld, block] = await Promise.all([
+      read(morpho, MorphoAbi, "market", [market]),
+      wallet ? read(morpho, MorphoAbi, "position", [market, wallet]) : [0n, 0n, 0n],
+      read<bigint>(params.oracle, MorphoOracleAbi, "price"),
+      wallet ? read<bigint>(params.collateralToken, Erc20Abi, "balanceOf", [wallet]) : 0n,
+      wallet ? read<bigint>(USDG, Erc20Abi, "balanceOf", [wallet]) : 0n,
+      this.client.getBlock({ blockTag: "latest" }),
+    ]);
+    const stored = tuple<MarketState>(stateRaw, ["totalSupplyAssets", "totalSupplyShares", "totalBorrowAssets", "totalBorrowShares", "lastUpdate", "fee"]);
+    const pos = tuple<{ supplyShares: bigint; borrowShares: bigint; collateral: bigint }>(posRaw, ["supplyShares", "borrowShares", "collateral"]);
+    // interest accrued to this block, as Morpho will accrue it inside the borrow
+    const perSecond = await read<bigint>(params.irm, IrmAbi, "borrowRateView", [params, stored]).catch(() => 0n);
+    const state = accrue(stored, perSecond, block.timestamp);
+    return {
+      market,
+      params,
+      price,
+      liquidity: state.totalSupplyAssets > state.totalBorrowAssets ? state.totalSupplyAssets - state.totalBorrowAssets : 0n,
+      posted: pos.collateral,
+      debt: debtOf(pos.borrowShares, state),
+      held,
+      usdgHeld,
+      at: block.timestamp,
+    };
+  }
+
+  /** A fixed-rate loan in one step: the ordered, unsigned calls that post collateral on Morpho, borrow USDG and lock
+   *  the rate of exactly that amount for the term. In order: an approval of the collateral for Morpho (if short),
+   *  `supplyCollateral`, `borrow`, an approval of USDG for Annum (if short), then the lock. Send them as one batch
+   *  (EIP-5792 `wallet_sendCalls`) or one after another, each with the gas limit `gasFor` gives once the call
+   *  before it has landed.
+   *
+   *  The loan must open at or under the safe LTV (four fifths of the market's liquidation LTV) and inside what the
+   *  market can lend; anything else throws a `RangeError` before a call is built. The lock is the engine's real quote.
+   *  When there is none (no pool for the market, or no liquidity in it) `lock.available` is false with the reason and
+   *  `calls` is empty, unless `borrowOnly` was asked for: then the calls stop after the borrow, at the floating rate. */
+  async prepareFixedLoan(o: FixedLoanInput): Promise<FixedLoan> {
+    const morpho = MORPHO.blue as `0x${string}`;
+    const term = termDays(o.term ?? 30);
+    if (o.borrow <= 0n) throw new RangeError("the amount to borrow must be more than zero");
+    if (o.collateral < 0n) throw new RangeError("collateral cannot be negative");
+    const { params, price, liquidity, posted, debt: before, held, usdgHeld, at } = await this.readLoanMarket(o.market, o.wallet);
+
+    const after = before + o.borrow;
+    const total = posted + o.collateral;
+    const allowed = safeBorrow(total, price, params.lltv);
+    if (o.collateral > held) throw new RangeError(`the wallet holds ${held} units of the collateral, less than the ${o.collateral} to post`);
+    if (after > allowed) throw new RangeError(`this collateral safely borrows at most ${allowed} USDG units in all (LTV ${safeLtv(params.lltv)} of 1e18); ${after} was asked for`);
+    if (o.borrow > liquidity) throw new RangeError(`the market can lend ${liquidity} USDG units right now, less than the ${o.borrow} asked for`);
+
+    const tag = (txs: Tx[], last: FixedLoanCall["step"]): FixedLoanCall[] => txs.map((t, i) => ({ ...t, step: i === txs.length - 1 ? last : "approve" }));
+    const calls: FixedLoanCall[] = [];
+    if (o.collateral > 0n) {
+      calls.push(
+        ...tag(
+          [
+            ...(await this.approvals(o.wallet, morpho, o.collateral, params.collateralToken)),
+            this.tx(morpho, encodeFunctionData({ abi: MorphoAbi, functionName: "supplyCollateral", args: [params, o.collateral, o.wallet, "0x"] }), `post ${o.collateral} units of collateral on Morpho`),
+          ],
+          "supplyCollateral",
+        ),
+      );
+    }
+    calls.push({ ...this.tx(morpho, encodeFunctionData({ abi: MorphoAbi, functionName: "borrow", args: [params, o.borrow, 0n, o.wallet, o.wallet] }), `borrow ${o.borrow} USDG units from Morpho`), step: "borrow" });
+
+    const q = (await this.quoteLock({ market: o.market, term, notional: o.borrow }).catch((e: unknown) => (o.borrowOnly ? null : Promise.reject(e)))) as (Quote & { todayApr?: string | null; costAtToday?: string | null; pool?: string; lockedRate?: string; fee?: string; lockedCost?: string; initialMargin?: string }) | null;
+    const lock: FixedLoan["lock"] = { available: false, reason: null, pool: null, rate: null, maxRate: null, fee: null, margin: null, cost: null };
+    let fixed = false;
+    if (q?.available && q.pool && q.lockedRate && q.fee && q.initialMargin) {
+      const rate = BigInt(q.lockedRate);
+      const fee = BigInt(q.fee);
+      const least = BigInt(q.initialMargin);
+      const margin = o.margin ?? least;
+      Object.assign(lock, { available: true, pool: q.pool as `0x${string}`, rate, maxRate: o.maxRate ?? withSlip(rate, true), fee, margin, cost: q.lockedCost ? BigInt(q.lockedCost) : null });
+      if (!o.borrowOnly) {
+        if (margin < least) throw new RangeError(`the lock needs at least ${least} USDG units of margin`);
+        const maxFee = fee + fee / 10n + 1n;
+        // the margin and the fee are paid in USDG, which the borrow has just put in the wallet; the lock's deadline
+        // is half an hour on the chain's own clock, so a computer whose clock is off cannot make it expire early
+        if (usdgHeld + o.borrow < margin + maxFee) throw new RangeError(`the lock takes ${margin + maxFee} USDG units for margin and fee, more than the wallet will hold after borrowing`);
+        calls.push(...tag(await this.prepareLock({ pool: lock.pool!, notional: o.borrow, margin, maxFee, limitRate: lock.maxRate!, wallet: o.wallet, autoRoll: o.autoRoll, deadline: o.deadline ?? at + 1800n }), "lock"));
+        fixed = true;
+      }
+    } else {
+      lock.reason = q ? (q.reason ?? "the rate is not available") : "the engine did not answer";
+    }
+
+    return {
+      market: o.market,
+      params,
+      term,
+      collateral: { token: params.collateralToken, added: o.collateral, total, price, value: collateralValue(total, price) },
+      debt: { before, borrow: o.borrow, after },
+      ltv: ltvOf(after, total, price) ?? 0n,
+      lltv: params.lltv,
+      safeLtv: safeLtv(params.lltv),
+      safeBorrow: allowed,
+      liquidity,
+      floating: { apr: q?.todayApr ? BigInt(q.todayApr) : null, cost: q?.costAtToday ? BigInt(q.costAtToday) : null },
+      lock,
+      fixed,
+      calls: fixed || o.borrowOnly ? calls : [],
+    };
   }
 
   /** Earn a fixed rate: approval if needed, then one deposit into Morpho with its rate locked. */

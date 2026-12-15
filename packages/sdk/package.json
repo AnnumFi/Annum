@@ -1,6 +1,6 @@
 {
   "name": "annum-sdk",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Typed client for Annum on Robinhood Chain: Morpho USDG rates, the rate curve, quotes to lock a rate, rate caps, fixed earning and positions.",
   "license": "MIT",
   "type": "module",

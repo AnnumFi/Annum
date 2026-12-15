@@ -1,7 +1,7 @@
 // Plain EIP-1193 wallet access, no wallet SDK. The injected provider is read at the moment of the tap, never during
 // render, so the server's HTML never bakes in a guess about the visitor's device. The site only hands prepared,
 // unsigned transactions to the visitor's wallet; it holds no key and sends nothing itself.
-import { ADD_CHAIN_PARAMS, CHAIN_ID, EXPLORER, type Tx } from "annum-sdk";
+import { ADD_CHAIN_PARAMS, CHAIN_ID, EXPLORER, gasWithRoom, type Tx } from "annum-sdk";
 
 export interface Eip1193 {
   request(args: { method: string; params?: unknown[] | object }): Promise<unknown>;
@@ -123,6 +123,19 @@ export async function connect(p: Eip1193, name = "The wallet"): Promise<ConnectR
 
 const hex = (v: bigint) => "0x" + v.toString(16);
 
+/** The gas limit for one call sent on its own: the wallet's own node estimates it now, after the calls before it have
+ *  landed, and the SDK gives that room for a dearer block (an estimate made in the second Morpho last accrued the
+ *  market is too little a second later; see `gasWithRoom`). When the node will not estimate, no limit is given and
+ *  the wallet works it out as it always has. */
+async function gasLimit(p: Eip1193, account: `0x${string}`, t: Tx): Promise<{ gas?: string }> {
+  try {
+    const est = BigInt((await p.request({ method: "eth_estimateGas", params: [{ from: account, to: t.to, data: t.data, value: hex(t.value) }] })) as string);
+    return est > 0n ? { gas: hex(gasWithRoom(est)) } : {};
+  } catch {
+    return {};
+  }
+}
+
 /** Hand prepared transactions to the wallet one by one, in order, waiting for each to be mined. The wallet signs
  *  and sends; the site never does. */
 export async function sendAll(p: Eip1193, account: `0x${string}`, txs: Tx[], onStep: (s: string) => void): Promise<string[]> {
@@ -130,7 +143,7 @@ export async function sendAll(p: Eip1193, account: `0x${string}`, txs: Tx[], onS
   for (const [i, t] of txs.entries()) {
     const n = txs.length > 1 ? `Step ${i + 1} of ${txs.length}. ` : "";
     onStep(`${n}Confirm in your wallet.`);
-    const hash = (await p.request({ method: "eth_sendTransaction", params: [{ from: account, to: t.to, data: t.data, value: hex(t.value) }] })) as string;
+    const hash = (await p.request({ method: "eth_sendTransaction", params: [{ from: account, to: t.to, data: t.data, value: hex(t.value), ...(await gasLimit(p, account, t)) }] })) as string;
     onStep(`${n}Waiting for Robinhood Chain.`);
     let mined: { status?: string } | null = null;
     for (let k = 0; k < 90 && !mined; k++) {
@@ -150,4 +163,83 @@ export function txError(e: unknown): string {
   if (/insufficient funds/i.test(m)) return "Not enough ETH for gas.";
   if (/not deployed/i.test(m)) return "Annum's contracts are not live yet.";
   return m.replace(/https?:\/\/\S+/g, "").slice(0, 180);
+}
+
+// ---------- several calls at once (EIP-5792) ----------
+
+export type CallState = "wait" | "sign" | "chain" | "done";
+/** How the calls are going: sent together under one signature, or one after another. One state per call. */
+export interface CallProgress {
+  mode: "batch" | "steps";
+  states: CallState[];
+}
+
+/** Whether the wallet says it can send several calls as one on Robinhood Chain (`wallet_getCapabilities`). A wallet
+ *  that does not know the method, or does not list the chain, cannot. */
+export async function canBatch(p: Eip1193, account: `0x${string}`): Promise<boolean> {
+  try {
+    const caps = (await p.request({ method: "wallet_getCapabilities", params: [account, [CHAIN_HEX]] })) as Record<string, { atomic?: { status?: string }; atomicBatch?: { supported?: boolean } }> | null;
+    const mine = Object.entries(caps ?? {}).find(([id]) => id.toLowerCase() === CHAIN_HEX)?.[1];
+    return mine?.atomic?.status === "supported" || mine?.atomic?.status === "ready" || mine?.atomicBatch?.supported === true;
+  } catch {
+    return false;
+  }
+}
+
+const declined = (e: unknown) => (e as { code?: number })?.code === 4001 || /user rejected|denied/i.test(String((e as Error)?.message));
+// the wallet does not know the method, or will not batch on this chain or account: the same calls can still go one by one
+const cannotBatch = (e: unknown) => [-32601, 4200, 5700, 5710, 5750, 5760].includes((e as { code?: number })?.code ?? 0) || /not supported|unsupported|does not exist|not available/i.test(String((e as Error)?.message));
+
+async function mined(p: Eip1193, hash: string): Promise<void> {
+  let r: { status?: string } | null = null;
+  for (let k = 0; k < 90 && !r; k++) {
+    await new Promise((res) => setTimeout(res, 1500));
+    r = (await p.request({ method: "eth_getTransactionReceipt", params: [hash] }).catch(() => null)) as { status?: string } | null;
+  }
+  if (!r) throw new Error("The transaction was sent but is not confirmed yet. Check your wallet.");
+  if (r.status !== "0x1") throw new Error("The transaction failed on chain. Nothing was changed by it.");
+}
+
+/** Hand the calls to the wallet as one batch when it can (one signature, all or nothing), and otherwise one after
+ *  another in the same order, each waited for. `on` hears every change. Returns the transaction hashes. */
+export async function sendCalls(p: Eip1193, account: `0x${string}`, txs: Tx[], on: (s: CallProgress) => void): Promise<string[]> {
+  const all = (state: CallState) => txs.map(() => state);
+  if (txs.length > 1 && (await canBatch(p, account))) {
+    on({ mode: "batch", states: all("sign") });
+    let sent: unknown = null;
+    try {
+      sent = await p.request({ method: "wallet_sendCalls", params: [{ version: "2.0.0", from: account, chainId: CHAIN_HEX, atomicRequired: true, calls: txs.map((t) => ({ to: t.to, data: t.data, value: hex(t.value) })) }] });
+    } catch (e) {
+      if (declined(e) || !cannotBatch(e)) throw e;
+    }
+    if (sent) {
+      const id = typeof sent === "string" ? sent : (sent as { id: string }).id;
+      on({ mode: "batch", states: all("chain") });
+      for (let k = 0; k < 120; k++) {
+        await new Promise((res) => setTimeout(res, 1500));
+        const st = (await p.request({ method: "wallet_getCallsStatus", params: [id] }).catch(() => null)) as { status?: number | string; receipts?: { transactionHash: string; status?: string }[] } | null;
+        if (!st) continue;
+        const code = typeof st.status === "number" ? st.status : st.status === "CONFIRMED" ? 200 : st.status === "PENDING" ? 100 : 500;
+        if (code < 200) continue;
+        if (code >= 300 || st.receipts?.some((r) => r.status !== undefined && r.status !== "0x1")) throw new Error("The batch failed on chain. Nothing was changed.");
+        on({ mode: "batch", states: all("done") });
+        return [...new Set((st.receipts ?? []).map((r) => r.transactionHash))];
+      }
+      throw new Error("The batch was sent but is not confirmed yet. Check your wallet.");
+    }
+  }
+  const states = all("wait");
+  const hashes: string[] = [];
+  for (const [i, t] of txs.entries()) {
+    states[i] = "sign";
+    on({ mode: "steps", states: [...states] });
+    const hash = (await p.request({ method: "eth_sendTransaction", params: [{ from: account, to: t.to, data: t.data, value: hex(t.value), ...(await gasLimit(p, account, t)) }] })) as string;
+    states[i] = "chain";
+    on({ mode: "steps", states: [...states] });
+    await mined(p, hash);
+    states[i] = "done";
+    on({ mode: "steps", states: [...states] });
+    hashes.push(hash);
+  }
+  return hashes;
 }

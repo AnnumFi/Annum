@@ -1,7 +1,9 @@
 // The whole of Annum on a local copy of Robinhood Chain (anvil fork): the contracts deployed by the real deploy
 // script and handed to the timelock, liquidity through each market's vault (whose targets already cover 7, 30, 90 and
 // 180 days, with no timelock step), swaps at all four terms, an earn position, a cap and two limit orders, then the
-// engine (indexer, API, keepers) run against it, a month passed and the keepers settling, then the rest of 180 days.
+// engine (indexer, API, keepers) run against it, a fixed-rate loan in one step built by the SDK (collateral, borrow,
+// lock) and its borrow-only form on a market with no pool, a month passed and the keepers settling, then the rest of
+// 180 days.
 // Nothing is sent to the real chain: every transaction goes to the local fork, and the script refuses any other node.
 //   cd engine && npx tsx scripts/rehearsal.ts        (needs anvil and forge in ~/.foundry/bin)
 import { spawn, execFileSync, type ChildProcess } from "node:child_process";
@@ -9,7 +11,7 @@ import { copyFileSync, existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { createPublicClient, createWalletClient, http, maxUint256, parseAbi, type PublicClient } from "viem";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
-import { robinhoodChain, USDG, MORPHO, Erc20Abi, AnnumSwapsAbi, AnnumVaultAbi, AnnumCapsAbi, AnnumOrdersAbi, RateOracleAbi, AnnumLensAbi, poolId, initialMargin, formatUsdg, formatRate } from "annum-sdk";
+import { robinhoodChain, USDG, MORPHO, MARGIN_TOKENS, Annum, Erc20Abi, MorphoAbi, AnnumSwapsAbi, AnnumVaultAbi, AnnumCapsAbi, AnnumOrdersAbi, RateOracleAbi, AnnumLensAbi, poolId, initialMargin, ltvOf, formatUsdg, formatRate, gasWithRoom, type FixedLoanCall } from "annum-sdk";
 import { Engine } from "../src/engine.js";
 import { loadConfig, ENGINE_DIR } from "../src/config.js";
 import { openDb } from "../src/db.js";
@@ -49,12 +51,14 @@ async function main() {
   check("local fork of Robinhood Chain", (await pub.getChainId()) === 4663);
 
   // fresh keys only (the well-known dev accounts carry code on the real chain)
-  const keys = Object.fromEntries(["deployer", "admin", "guardian", "keeper", "alice", "lp"].map((n) => [n, generatePrivateKey()])) as Record<string, `0x${string}`>;
+  const keys = Object.fromEntries(["deployer", "admin", "guardian", "keeper", "alice", "lp", "bob", "carol"].map((n) => [n, generatePrivateKey()])) as Record<string, `0x${string}`>;
   const acct = Object.fromEntries(Object.entries(keys).map(([n, k]) => [n, privateKeyToAccount(k)]));
   for (const a of Object.values(acct)) await rpc("anvil_setBalance", [a.address, "0x56BC75E2D63100000"]);
   const wallet = (n: string) => createWalletClient({ chain: robinhoodChain, transport: http(RPC), account: acct[n]! });
   const send = async (n: string, address: `0x${string}`, abi: unknown, functionName: string, args: unknown[] = []) => {
-    const hash = await wallet(n).writeContract({ address, abi: abi as never, functionName, args } as never);
+    // gas as the SDK gives it: an estimate is for one block, and the next can cost more (packages/sdk/src/gas.ts)
+    const gas = gasWithRoom(await pub.estimateContractGas({ account: acct[n]!.address, address, abi: abi as never, functionName, args } as never));
+    const hash = await wallet(n).writeContract({ address, abi: abi as never, functionName, args, gas } as never);
     const r = await pub.waitForTransactionReceipt({ hash });
     if (r.status !== "success") throw new Error(`${functionName} reverted`);
     return r;
@@ -188,6 +192,91 @@ async function main() {
   const vaults = await get("/api/vaults");
   check("vault data for both markets' vaults", vaults.vaults.length === 2 && BigInt(vaults.vaults[0].totalAssets) > 1_499_000_000_000n && vaults.vaults[0].pools.length === 8, `fees this week ${formatUsdg(BigInt(vaults.vaults[0].fees.week))} USDG`);
 
+  // a fixed-rate loan in one step, built by the SDK against this engine and sent by a wallet with no loan and no USDG.
+  // The collateral comes from Morpho's own holdings, moved on the fork only.
+  const sdk = new Annum({ engineUrl: `http://127.0.0.1:${port}/api`, client: pub });
+  const b = acct.bob!.address;
+  const usdeParams = await read<readonly [`0x${string}`, `0x${string}`, `0x${string}`, `0x${string}`, bigint]>(MORPHO.blue as `0x${string}`, MorphoAbi, "idToMarketParams", [USDE]);
+  const nvda = MARGIN_TOKENS.find((t) => t.symbol === "NVDA")!.token;
+  await rpc("anvil_impersonateAccount", [MORPHO.blue]);
+  for (const [token, to, amount] of [[usdeParams[1], b, 20_000n * 10n ** 18n], [nvda, acct.carol!.address, 5n * 10n ** 18n]] as const) {
+    const h = await morphoWallet.writeContract({ address: token, abi: Erc20Abi, functionName: "transfer" as never, args: [to, amount] as never } as never);
+    await pub.waitForTransactionReceipt({ hash: h });
+  }
+  await rpc("anvil_stopImpersonatingAccount", [MORPHO.blue]);
+  // The calls one by one, as a wallet that cannot batch sends them: each is given the SDK's gas limit (gasFor), asked
+  // for only after the call before it has landed. With `hardest`, the lock is put through the worst a real wallet can
+  // meet: every earlier call lands in one second, the lock is estimated in that same second (Morpho has just accrued
+  // the market, so Annum's reads of it are at their cheapest), and it is mined once the rate oracle's next observation
+  // is due, which is the dearest block it can land in. Sent with the bare estimate it runs out of gas there.
+  const obsAbi = parseAbi(["struct Obs { uint40 t; uint104 borrowIndex; uint104 supplyIndex; }", "function observation(bytes32,uint256) view returns (Obs)", "function observationCount(bytes32) view returns (uint256)"]);
+  const setNext = (t: bigint) => rpc("evm_setNextBlockTimestamp", [`0x${t.toString(16)}`]);
+  const sendCalls = async (n: string, calls: FixedLoanCall[], hardest: `0x${string}` | null = null) => {
+    const from = acct[n]!.address;
+    const second = (await pub.getBlock()).timestamp + 1n;
+    let lock: { estimate: bigint; limit: bigint; used: bigint; later: bigint } | null = null;
+    for (const call of calls) {
+      const pin = hardest !== null;
+      if (pin) await setNext(second);
+      const gas = await sdk.gasFor(call, from);
+      let minedAt = second;
+      if (pin && call.step === "lock") {
+        const count = await read<bigint>(c.rates, obsAbi, "observationCount", [hardest]);
+        const due = BigInt((await read<{ t: number }>(c.rates, obsAbi, "observation", [hardest, count - 1n])).t) + 450n; // a 48th of the 6 hour window
+        minedAt = due > second ? due : second + 1n;
+      }
+      if (pin) await setNext(minedAt);
+      const hash = await wallet(n).sendTransaction({ to: call.to, data: call.data, value: call.value, gas } as never);
+      const r = await pub.waitForTransactionReceipt({ hash });
+      if (r.status !== "success") {
+        // say why: the same call again as a read, at the block it failed in
+        const why = await pub.call({ account: from, to: call.to, data: call.data, blockNumber: r.blockNumber - 1n }).then(() => "no reason on replay", (e: Error) => e.message.replace(/\s+/g, " ").slice(0, 300));
+        throw new Error(`${call.step} reverted (used ${r.gasUsed} of ${gas} gas): ${why}`);
+      }
+      if (pin && call.step === "lock") lock = { estimate: ((gas - 60_000n) * 4n) / 5n, limit: gas, used: r.gasUsed, later: minedAt - second };
+    }
+    return lock;
+  };
+  const swapsBefore = await read<bigint>(c.swaps, AnnumSwapsAbi, "nextId");
+  const loan = await sdk.prepareFixedLoan({ market: USDE, collateral: 10_000n * 10n ** 18n, borrow: 5_000_000_000n, term: 30, wallet: b });
+  check("fixed loan: the SDK returns approve, supplyCollateral, borrow, approve, lock with a real quote", loan.fixed && loan.calls.map((x) => x.step).join(",") === "approve,supplyCollateral,borrow,approve,lock" && loan.lock.rate !== null && loan.lock.rate > 0n, `${formatRate(loan.lock.rate ?? 0n)} fixed, LTV ${formatRate(loan.ltv)} of a safe ${formatRate(loan.safeLtv)}`);
+  let refused = "";
+  await sdk.prepareFixedLoan({ market: USDE, collateral: 10_000n * 10n ** 18n, borrow: loan.safeBorrow + 1n, term: 30, wallet: b }).catch((e: Error) => (refused = e.message));
+  check("fixed loan: one unit past the safe LTV is refused before any call is built", /safely borrows at most/.test(refused), refused.slice(0, 90));
+  const hard = await sendCalls("bob", loan.calls, USDE);
+  check("fixed loan: the lock lands with the SDK's gas limit in its dearest block, where the bare estimate runs out", !!hard && hard.used > hard.estimate && hard.used <= hard.limit, hard ? `estimated ${hard.estimate} in the borrow's own second, used ${hard.used} when mined ${hard.later} s later as the oracle wrote its observation, limit ${hard.limit}` : "");
+  const [, bShares, bColl] = await read<readonly [bigint, bigint, bigint]>(MORPHO.blue as `0x${string}`, MorphoAbi, "position", [USDE, b]);
+  const after1 = await sdk.readLoanMarket(USDE, b);
+  const ltvNow = ltvOf(after1.debt, after1.posted, after1.price) ?? 0n;
+  check("fixed loan: Morpho holds the collateral and the debt the SDK said, at the LTV it said", bColl === 10_000n * 10n ** 18n && bShares > 0n && after1.debt >= 5_000_000_000n && after1.debt < 5_000_100_000n && ltvNow >= loan.ltv && ltvNow - loan.ltv < 10n ** 13n && ltvNow < loan.safeLtv, `debt ${formatUsdg(after1.debt, 6)} USDG, LTV ${formatRate(ltvNow, 4)} (quoted ${formatRate(loan.ltv, 4)})`);
+  const swapId = (await read<bigint>(c.swaps, AnnumSwapsAbi, "nextId")) - 1n;
+  await engine.annum.step();
+  const bobPos = await get(`/api/wallet/${b}/positions`);
+  const lockRow = bobPos.positions.find((x: { id: number }) => BigInt(x.id) === swapId);
+  check("fixed loan: one lock opened for exactly the borrowed amount, paying fixed, for 30 days", swapId === swapsBefore && bobPos.positions.length === 1 && lockRow && BigInt(lockRow.notional) === 5_000_000_000n && lockRow.pay_fixed === 1 && lockRow.pool.toLowerCase() === borrow30, lockRow ? `swap ${lockRow.id}, notional ${formatUsdg(BigInt(lockRow.notional))} USDG` : JSON.stringify(bobPos).slice(0, 160));
+  const bobUsdg = await read<bigint>(USDG, Erc20Abi, "balanceOf", [b]);
+  check("fixed loan: the margin and the fee came out of the borrowed USDG, and no more than quoted", bobUsdg <= 5_000_000_000n - loan.lock.margin! - 1n && bobUsdg >= 5_000_000_000n - loan.lock.margin! - (loan.lock.fee! + loan.lock.fee! / 10n + 1n), `${formatUsdg(bobUsdg, 6)} USDG left of 5000 after ${formatUsdg(loan.lock.margin!, 6)} margin and about ${formatUsdg(loan.lock.fee!, 6)} fee`);
+
+  // a market Annum has no pool for (the stock markets today): no rate is made up and no calls come back, and the
+  // borrow-only form still opens the Morpho loan
+  const board = await get("/api/board");
+  const nvdaRow = board.rows.filter((r: { collateral: { token: string } }) => r.collateral.token.toLowerCase() === nvda).sort((x: { supplied: string; borrowed: string }, y: { supplied: string; borrowed: string }) => Number(BigInt(y.supplied) - BigInt(y.borrowed) - (BigInt(x.supplied) - BigInt(x.borrowed))))[0];
+  if (!nvdaRow) check("borrow only: a live NVDA market on the board", false);
+  else {
+    const m = nvdaRow.id as `0x${string}`;
+    const cw = acct.carol!.address;
+    const start = await sdk.readLoanMarket(m, cw);
+    const room = ((start.price * 5n * 10n ** 18n) / 10n ** 36n) * start.params.lltv / 10n ** 18n;
+    const want = room / 4n; // a quarter of what Morpho would allow at most
+    const none = await sdk.prepareFixedLoan({ market: m, collateral: 5n * 10n ** 18n, borrow: want, term: 30, wallet: cw });
+    check("no rate: the SDK says why, shows no rate and returns no calls", !none.fixed && none.calls.length === 0 && !none.lock.available && none.lock.rate === null && !!none.lock.reason, `reason: ${String(none.lock.reason).replace(/\s+/g, " ").slice(0, 80)}`);
+    const only = await sdk.prepareFixedLoan({ market: m, collateral: 5n * 10n ** 18n, borrow: want, term: 30, wallet: cw, borrowOnly: true });
+    const swapsThen = await read<bigint>(c.swaps, AnnumSwapsAbi, "nextId");
+    await sendCalls("carol", only.calls);
+    const got = await sdk.readLoanMarket(m, cw);
+    check("borrow only: approve, supplyCollateral, borrow open the Morpho loan, and nothing is locked", only.calls.map((x) => x.step).join(",") === "approve,supplyCollateral,borrow" && got.posted === 5n * 10n ** 18n && got.debt >= want && got.usdgHeld === want && (await read<bigint>(c.swaps, AnnumSwapsAbi, "nextId")) === swapsThen, `${formatUsdg(want)} USDG against 5 NVDA at LTV ${formatRate(only.ltv)} (safe to ${formatRate(only.safeLtv)})`);
+  }
+
   // the order keeper runs the reachable order
   for (const k of engine.keepers.filter((x) => x.name === "orders")) await engine.runKeeper(k);
   await engine.annum.step();
@@ -202,7 +291,7 @@ async function main() {
   const end = await get(`/api/wallet/${a}/positions`);
   const ended = end.positions.filter((p: { status: string }) => p.status === "ended").length;
   const stillOpen = end.positions.filter((p: { status: string }) => p.status === "open").map((p: { pool: string }) => p.pool.toLowerCase());
-  check("a month on, the settle keeper settled the 7 and 30 day swaps, the earn position and the cap, and left the 90 and 180 day swaps running", ended === 5 && stillOpen.length === 2 && stillOpen.includes(borrow180) && stillOpen.includes(poolId(USDE, "borrow", 90n * 86_400n)), `${ended} of 7 ended`);
+  check("a month on, the settle keeper settled the 7 and 30 day swaps, the earn position and the cap, and left the 90 and 180 day swaps running", ended === 5 && stillOpen.length === 2 && stillOpen.includes(borrow180) && stillOpen.includes(poolId(USDE, "borrow", 90n * 86_400n)), `${ended} of 7 ended; open: ${end.positions.filter((p: { status: string }) => p.status === "open").map((p: { kind: string; id: number }) => `${p.kind} ${p.id}`).join(", ")}; keeper: ${String((await get("/api/keepers")).keepers.find((k: { name: string }) => k.name === "settle")?.lastDetail).replace(/0x[0-9a-f]{64}/g, "sent").slice(0, 400)}`);
   const owed = await read<bigint>(c.swaps, AnnumSwapsAbi, "owed", [a]);
   check("settlements credited the holder", owed > 0n, `${formatUsdg(owed)} USDG to claim`);
   const earnRow = end.positions.find((p: { earn: number }) => p.earn === 1);
