@@ -285,10 +285,33 @@ export class Engine {
         return vaultHistory(this.db, v, Number(u.searchParams.get("from") ?? 0) || 0);
       }],
       [/^\/api\/contracts$/, () => ({ chainId: 4663, deployed: !!this.cfg.contracts.swaps, contracts: this.cfg.contracts, startBlock: this.cfg.startBlock.toString() })],
-      [/^\/api\/burns$/, (_r, u) => burnsView(this.db, this.client, this.cfg.contracts, intParam(u, "limit", 100, 1, 500))],
+      [/^\/api\/burns$/, (_r, u) => this.burns(intParam(u, "limit", 100, 1, 500))],
       [/^\/api\/keepers$/, () => ({ keepers: this.keeperStatus() })],
       ...this.extraRoutes,
     ];
+  }
+
+  // The burn view reads the pot over the public node, which can take many seconds from a server. Answer from the last
+  // good read at once and refresh it behind the request, so the token page never falls back to "not launched".
+  private burnsCache = new Map<number, { at: number; v: unknown }>();
+  private burnsBusy = new Set<number>();
+  private async burns(limit: number) {
+    const hit = this.burnsCache.get(limit);
+    const refresh = async () => {
+      if (this.burnsBusy.has(limit)) return;
+      this.burnsBusy.add(limit);
+      try {
+        this.burnsCache.set(limit, { at: Date.now(), v: await burnsView(this.db, this.client, this.cfg.contracts, limit) });
+      } finally {
+        this.burnsBusy.delete(limit);
+      }
+    };
+    if (hit) {
+      if (Date.now() - hit.at > 15_000) refresh().catch(() => {});
+      return hit.v;
+    }
+    await refresh();
+    return this.burnsCache.get(limit)?.v ?? { deployed: !!this.cfg.contracts.burnPot, token: null, burns: [] };
   }
 
   private loop(name: string, everyMs: number, fn: () => Promise<unknown>) {
@@ -317,6 +340,7 @@ export class Engine {
     this.loop("discover", 10 * 60_000, () => this.discoverOnce());
     this.loop("checks", CHECK_EVERY_S * 1000, async () => this.checkOnce());
     if (this.annum.on) this.loop("annum", this.cfg.pollMs, () => this.annum.step());
+    if (this.cfg.contracts.burnPot) this.loop("burns", 15_000, () => this.burns(100));
     for (const k of this.keepers.filter((x) => x.on)) this.loop(`keeper:${k.name}`, k.everyMs, () => this.runKeeper(k));
     if (opts.api !== false) this.server = await startApi(this.cfg.port, this.cfg.host, { routes: this.routes() }, this.stream);
   }
