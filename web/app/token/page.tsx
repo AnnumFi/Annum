@@ -1,4 +1,5 @@
 import { Boundary } from "@/components/Boundary";
+import { BurnClock } from "@/components/BurnClock";
 import { Empty, PageHead, SecHead } from "@/components/PageHead";
 import { getBurns } from "@/lib/data";
 import { dateTime, fixed, num, shortAddr } from "@/lib/format";
@@ -25,6 +26,10 @@ export default async function Token() {
             {live && SITE.buy ? null : <p className="act-why">Opens when $ANNUM launches.</p>}
           </div>
         </PageHead>
+
+        <Boundary label="The next burn">
+          <BurnClock initial={b.next} live={live} />
+        </Boundary>
 
         <Boundary label="The burn totals">
           <div className="ans four">
