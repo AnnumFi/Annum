@@ -7,7 +7,7 @@ import { z } from "zod";
 import { Annum, formatRate, formatUsdg, parseRate, parseUsdg, type Tx } from "annum-sdk";
 
 export interface ServerOptions {
-  /** the engine's API root, e.g. https://<engine host>/api */
+  /** the engine's API root; defaults to the public engine at https://annumfi.fun/api/engine */
   engineUrl?: string;
   annum?: Annum;
   rpcUrl?: string;
@@ -37,7 +37,7 @@ function readable(q: Record<string, unknown>) {
 }
 
 export function createServer(o: ServerOptions = {}): McpServer {
-  const annum = o.annum ?? new Annum({ engineUrl: o.engineUrl ?? process.env.ANNUM_ENGINE_URL ?? "", rpcUrl: o.rpcUrl ?? process.env.ANNUM_RPC_URL });
+  const annum = o.annum ?? new Annum({ engineUrl: o.engineUrl ?? process.env.ANNUM_ENGINE_URL ?? "https://annumfi.fun/api/engine", rpcUrl: o.rpcUrl ?? process.env.ANNUM_RPC_URL });
   const server = new McpServer({ name: "annum", version: VERSION });
   const run = async (f: () => Promise<unknown>) => {
     try {

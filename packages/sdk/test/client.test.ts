@@ -44,7 +44,8 @@ describe("the client", () => {
     expect((await a.quoteLock({ market: "0xabc", term: 30n * 86_400n, wallet: "0xdef" })).available).toBe(false);
     expect(asked).toContain("/api/quote/lock?market=0xabc&term=30&wallet=0xdef");
     await expect(a.market("0xnope")).rejects.toBeInstanceOf(EngineError);
-    await expect(new Annum({ client: chain as never }).board()).rejects.toThrow(/engineUrl/);
+    await expect(new Annum({ engineUrl: "", client: chain as never }).board()).rejects.toThrow(/engineUrl/);
+    expect(new Annum({ client: chain as never }).engineUrl).toBe("https://annumfi.fun/api/engine");
   });
 
   it("prepares a lock as an approval and an open linked to the loan", async () => {

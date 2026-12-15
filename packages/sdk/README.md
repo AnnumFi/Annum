@@ -7,7 +7,8 @@ matches the contracts. One dependency: viem.
 ```ts
 import { Annum, formatRate } from "annum-sdk";
 
-const annum = new Annum({ engineUrl: "https://<engine host>/api" });
+// reads from the public engine at https://annumfi.fun/api/engine; pass { engineUrl } to use your own
+const annum = new Annum();
 const { rows } = await annum.board();
 console.log(rows.map((r) => `${r.collateral.symbol} ${formatRate(BigInt(r.borrowApr))}`));
 
@@ -15,5 +16,5 @@ console.log(rows.map((r) => `${r.collateral.symbol} ${formatRate(BigInt(r.borrow
 const rate = await annum.readRate(rows[0].id as `0x${string}`);
 ```
 
-Full reference: docs/SDK.md in the repository. Robinhood Chain only (chain id 4663). MIT. Using Annum is at your own
+Full reference: https://annumfi.fun/docs/sdk. Robinhood Chain only (chain id 4663). MIT. Using Annum is at your own
 risk; nothing here is advice or a promise of any return.

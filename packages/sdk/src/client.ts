@@ -35,7 +35,7 @@ export interface Tx {
 }
 
 export interface AnnumOptions {
-  /** the engine's API root, e.g. https://example.org/api */
+  /** the engine's API root; defaults to the public engine at https://annumfi.fun/api/engine */
   engineUrl?: string;
   rpcUrl?: string;
   client?: PublicClient;
@@ -57,6 +57,9 @@ const qs = (q: Q) => {
 };
 const days = termDays;
 
+/** The public, read-only Annum engine behind annumfi.fun. */
+export const DEFAULT_ENGINE_URL = "https://annumfi.fun/api/engine";
+
 export class Annum {
   readonly engineUrl: string;
   readonly client: PublicClient;
@@ -64,7 +67,7 @@ export class Annum {
   private addrs: Partial<AnnumAddresses> | null;
 
   constructor(o: AnnumOptions = {}) {
-    this.engineUrl = (o.engineUrl ?? "").replace(/\/$/, "");
+    this.engineUrl = (o.engineUrl ?? DEFAULT_ENGINE_URL).replace(/\/$/, "");
     this.client = o.client ?? (createPublicClient({ chain: robinhoodChain, transport: http(o.rpcUrl ?? PUBLIC_RPC) }) as PublicClient);
     this.f = o.fetch ?? fetch;
     this.addrs = o.contracts ?? null;
