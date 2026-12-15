@@ -2,7 +2,7 @@ import { Boundary } from "@/components/Boundary";
 import { Empty, PageHead, SecHead } from "@/components/PageHead";
 import { Refresh } from "@/components/Refresh";
 import { clock, getHealth, getKeepers, getUptime } from "@/lib/data";
-import { ago, dateTime, num } from "@/lib/format";
+import { ago, dateTime, fixed, num, shortAddr } from "@/lib/format";
 
 export const metadata = { title: "Status", description: "Whether Annum's engine, its data sources and its keepers are current: health, 24 hours of uptime in quarter hours, and each keeper's last run." };
 
@@ -86,6 +86,11 @@ export default async function Status() {
                     ))}
                   </tbody>
                 </table>
+                {(keepers.wallets ?? []).map((w) => (
+                  <p key={w.address} className="tbl-n">
+                    Keeper wallet {shortAddr(w.address)} ({w.roles.join(", ")}): {w.ethWei ? `${fixed(w.ethWei, 18, 4)} ETH for gas` : "balance not read yet"}{w.low ? ". Low on gas." : "."}
+                  </p>
+                ))}
                 <p className="tbl-n">Keepers only call functions anyone may call: settle, liquidate, run an order, burn. Each turns on when its contracts are deployed. None of them is needed to read a rate: the floating side of every swap is read from Morpho in the same transaction.</p>
               </div>
             ) : (

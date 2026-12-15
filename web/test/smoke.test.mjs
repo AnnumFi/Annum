@@ -198,7 +198,7 @@ test("the pages show the engine's real figures", async () => {
   for (const w of ["TESTA", "4.25%", "91.5%", "554,000", MARKET]) assert.ok(market.includes(w), `the market page lacks ${w}`);
   assert.ok(/low \d\.\d\d%, high \d\.\d\d%/.test(market), "the market page draws its history");
   const status = seen((await get("/status")).html);
-  for (const w of ["Everything is current", "137,000,000", "100.0% of 540 checks passed", "Poke", "Burn"]) assert.ok(status.includes(w), `the status page lacks ${w}`);
+  for (const w of ["Everything is current", "137,000,000", "100.0% of 540 checks passed", "Poke", "Burn", "Keeper wallet 0x0000...11ce (keeper, burn): 0.0415 ETH for gas.", "0.0012 ETH for gas. Low on gas."]) assert.ok(status.includes(w), `the status page lacks ${w}`);
   const contracts = seen((await get("/contracts")).html);
   for (const w of ["0x9d53d5e3bd5e8d4cbfa6db1ca238aea02e651010", "0x5fc5360d0400a0fd4f2af552add042d716f1d168", "RateOracle", "AnnumBurnPot", "4663"]) assert.ok(contracts.includes(w), `the contracts page lacks ${w}`);
 });

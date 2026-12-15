@@ -2,7 +2,7 @@
 // shows an empty state that says why.
 import { cache } from "react";
 import { connection } from "next/server";
-import { EMPTY_BOARD, EMPTY_CONTRACTS, type Board, type Burns, type ContractsView, type Curve, type Health, type History, type Keeper, type Lookback, type MarketList, type MarketView, type Pools, type Uptime, type Vaults } from "./types";
+import { EMPTY_BOARD, EMPTY_CONTRACTS, type Board, type Burns, type ContractsView, type Curve, type Health, type History, type Keeper, type KeeperWallet, type Lookback, type MarketList, type MarketView, type Pools, type Uptime, type Vaults } from "./types";
 
 export const ENGINE_URL = (process.env.ENGINE_URL || "http://127.0.0.1:8788").replace(/\/$/, "");
 const TIMEOUT_MS = 12_000;
@@ -45,7 +45,7 @@ export const getVaults = cache(() => engineGet<Vaults>("/api/vaults", { deployed
 export const getBurns = cache(() => engineGet<Burns>("/api/burns", { deployed: false, token: null, burns: [] }));
 export const getHealth = cache(() => engineGet<Health | null>("/api/health", null));
 export const getUptime = cache(() => engineGet<Uptime | null>("/api/uptime?hours=24", null));
-export const getKeepers = cache(() => engineGet<{ keepers: Keeper[] }>("/api/keepers", { keepers: [] }));
+export const getKeepers = cache(() => engineGet<{ keepers: Keeper[]; wallets?: KeeperWallet[] }>("/api/keepers", { keepers: [], wallets: [] }));
 
 /** The server's clock in unix seconds, read once per request by the page that needs it. */
 export const clock = (): number => Math.floor(Date.now() / 1000);

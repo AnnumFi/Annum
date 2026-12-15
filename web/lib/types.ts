@@ -276,6 +276,14 @@ export interface Burns {
   burns: Burn[];
 }
 
+export interface KeeperWallet {
+  roles: string[];
+  address: string;
+  ethWei: string | null;
+  readAt: number | null;
+  low: boolean | null;
+}
+
 export interface Keeper {
   name: string;
   on: boolean;

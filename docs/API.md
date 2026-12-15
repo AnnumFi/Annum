@@ -294,11 +294,13 @@ vaults: [...], feeds: [...] }, startBlock }`: every Annum address the engine kno
 ### `GET /api/health`
 
 `{ ok, engine: { startedAt, version, lastBoardAt, lastError }, history: { throughBlock, chainHead, behindBlocks,
-caughtUp, lastError }, markets: { usdg, live, tracked }, keepers: [{ name, on }], stream: { clients } }`
+caughtUp, lastError }, markets: { usdg, live, tracked }, keepers: [{ name, on }], wallets, stream: { clients } }`. `wallets` is the list `/api/keepers` gives.
 
 ### `GET /api/keepers`
 
-`{ keepers: [{ name, on, everySeconds, lastRunAt, lastOkAt, lastDetail, lastError }] }`. Keepers: `poke`, `settle`,
+`{ keepers: [{ name, on, everySeconds, lastRunAt, lastOkAt, lastDetail, lastError }], wallets: [{ roles, address,
+ethWei, readAt, low }] }`. `wallets` are the addresses the keepers sign with and their ETH for gas, read every minute;
+`low` is true under 0.005 ETH. Keepers: `poke`, `settle`,
 `liquidate`, `stop`, `orders` (the desk key) and `burn` (the bot key). Each is on only when its key and contracts are
 set.
 

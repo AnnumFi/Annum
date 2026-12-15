@@ -167,6 +167,7 @@ export class Engine {
       markets: { usdg: this.sizes.length, live: this.sizes.filter((s) => s.live).length, tracked: this.board.tracked.length },
       annum: { deployed: !!this.cfg.contracts.swaps, throughBlock: this.annum.on ? this.annum.cursor().toString() : null, lastError: this.annum.lastError },
       keepers: this.keeperStatus(),
+      wallets: this.walletStatus(),
       stream: { clients: this.stream.size },
     };
   }
@@ -265,19 +266,19 @@ export class Engine {
         const pool = this.cfg.contracts.pools ? this.reader.pool(market, "borrow", BigInt(poolDays) * 86_400n) : null;
         return lookback(this.db, market, days, notional, this.board.board!.at, BigInt(row.borrowIndex), pool, poolDays);
       }],
-      [/^\/api\/positions\/(\d{1,12})$/, (_r, _u, m) => swapView(this.db, this.client, this.cfg.contracts, Number(m[1]))],
-      [/^\/api\/caps\/(\d{1,12})$/, (_r, _u, m) => capView(this.db, this.client, this.cfg.contracts, Number(m[1]))],
+      [/^\/api\/positions\/(\d{1,12})$/, (_r, _u, m) => this.swr(`pos:${m[1]}`, 10_000, () => swapView(this.db, this.client, this.cfg.contracts, Number(m[1])))],
+      [/^\/api\/caps\/(\d{1,12})$/, (_r, _u, m) => this.swr(`cap:${m[1]}`, 10_000, () => capView(this.db, this.client, this.cfg.contracts, Number(m[1])))],
       [/^\/api\/wallet\/(0x[0-9a-fA-F]{40})\/positions$/, (_r, _u, m) => walletPositions(this.db, m[1]!)],
-      [/^\/api\/vaults$/, async () => {
+      [/^\/api\/vaults$/, () => this.swr("vaults", 15_000, async () => {
         const now = this.board.board?.at ?? Math.floor(Date.now() / 1000);
         const vs = [];
         for (const v of this.cfg.contracts.vaults) vs.push(await vaultView(this.db, this.client, this.cfg.contracts, v, now));
         return { deployed: this.cfg.contracts.vaults.length > 0, vaults: vs };
-      }],
+      })],
       [/^\/api\/vaults\/(0x[0-9a-fA-F]{40})$/, (_r, _u, m) => {
         const v = m[1]!.toLowerCase() as `0x${string}`;
         if (!this.cfg.contracts.vaults.includes(v)) return undefined;
-        return vaultView(this.db, this.client, this.cfg.contracts, v, this.board.board?.at ?? Math.floor(Date.now() / 1000));
+        return this.swr(`vault:${v}`, 15_000, () => vaultView(this.db, this.client, this.cfg.contracts, v, this.board.board?.at ?? Math.floor(Date.now() / 1000)));
       }],
       [/^\/api\/vaults\/(0x[0-9a-fA-F]{40})\/history$/, (_r, u, m) => {
         const v = m[1]!.toLowerCase();
@@ -286,32 +287,67 @@ export class Engine {
       }],
       [/^\/api\/contracts$/, () => ({ chainId: 4663, deployed: !!this.cfg.contracts.swaps, contracts: this.cfg.contracts, startBlock: this.cfg.startBlock.toString() })],
       [/^\/api\/burns$/, (_r, u) => this.burns(intParam(u, "limit", 100, 1, 500))],
-      [/^\/api\/keepers$/, () => ({ keepers: this.keeperStatus() })],
+      [/^\/api\/keepers$/, () => ({ keepers: this.keeperStatus(), wallets: this.walletStatus() })],
       ...this.extraRoutes,
     ];
   }
 
-  // The burn view reads the pot over the public node, which can take many seconds from a server. Answer from the last
-  // good read at once and refresh it behind the request, so the token page never falls back to "not launched".
-  private burnsCache = new Map<number, { at: number; v: unknown }>();
-  private burnsBusy = new Set<number>();
-  private async burns(limit: number) {
-    const hit = this.burnsCache.get(limit);
-    const refresh = async () => {
-      if (this.burnsBusy.has(limit)) return;
-      this.burnsBusy.add(limit);
-      try {
-        this.burnsCache.set(limit, { at: Date.now(), v: await burnsView(this.db, this.client, this.cfg.contracts, limit) });
-      } finally {
-        this.burnsBusy.delete(limit);
+  // Views that read the chain while someone waits (burns, vaults, one position) answer from the last good read at once
+  // and refresh it behind the request, so a slow public node never makes a page wait or fall back. The first read of a
+  // key is awaited; after that the answer is never older than `ttlMs` plus one refresh.
+  private swrCache = new Map<string, { at: number; v: unknown }>();
+  private swrBusy = new Map<string, Promise<void>>();
+  async swr<T>(key: string, ttlMs: number, fn: () => Promise<T>): Promise<T> {
+    // One read per key at a time: callers that arrive while it runs share it.
+    const refresh = (): Promise<void> => {
+      let p = this.swrBusy.get(key);
+      if (!p) {
+        p = (async () => {
+          const v = await fn();
+          this.swrCache.delete(key);
+          this.swrCache.set(key, { at: Date.now(), v });
+          if (this.swrCache.size > 2000) this.swrCache.delete(this.swrCache.keys().next().value!);
+        })().finally(() => this.swrBusy.delete(key));
+        this.swrBusy.set(key, p);
       }
+      return p;
     };
+    const hit = this.swrCache.get(key);
     if (hit) {
-      if (Date.now() - hit.at > 15_000) refresh().catch(() => {});
-      return hit.v;
+      if (Date.now() - hit.at > ttlMs) refresh().catch(() => {});
+      return hit.v as T;
     }
     await refresh();
-    return this.burnsCache.get(limit)?.v ?? { deployed: !!this.cfg.contracts.burnPot, token: null, burns: [] };
+    return this.swrCache.get(key)!.v as T;
+  }
+
+  private burns(limit: number) {
+    return this.swr(`burns:${limit}`, 15_000, () => burnsView(this.db, this.client, this.cfg.contracts, limit));
+  }
+
+  // The wallets the keepers sign with, and their ETH, read every minute. A wallet under LOW_GAS_WEI is flagged on
+  // /api/keepers and /api/health, so it is topped up before a keeper ever fails for want of gas.
+  signers: { role: string; address: `0x${string}` }[] = [];
+  private balances = new Map<string, { wei: bigint; at: number }>();
+  static LOW_GAS_WEI = 5_000_000_000_000_000n; // 0.005 ETH
+  private async readBalances() {
+    for (const s of this.signers) {
+      const wei = await this.client.getBalance({ address: s.address });
+      this.balances.set(s.address.toLowerCase(), { wei, at: Math.floor(Date.now() / 1000) });
+    }
+  }
+  walletStatus() {
+    const seen = new Set<string>();
+    return this.signers.filter((s) => !seen.has(s.address.toLowerCase()) && seen.add(s.address.toLowerCase())).map((s) => {
+      const b = this.balances.get(s.address.toLowerCase());
+      return {
+        roles: this.signers.filter((x) => x.address.toLowerCase() === s.address.toLowerCase()).map((x) => x.role),
+        address: s.address,
+        ethWei: b ? b.wei.toString() : null,
+        readAt: b?.at ?? null,
+        low: b ? b.wei < Engine.LOW_GAS_WEI : null,
+      };
+    });
   }
 
   private loop(name: string, everyMs: number, fn: () => Promise<unknown>) {
@@ -341,6 +377,7 @@ export class Engine {
     this.loop("checks", CHECK_EVERY_S * 1000, async () => this.checkOnce());
     if (this.annum.on) this.loop("annum", this.cfg.pollMs, () => this.annum.step());
     if (this.cfg.contracts.burnPot) this.loop("burns", 15_000, () => this.burns(100));
+    if (this.signers.length) this.loop("balances", 60_000, () => this.readBalances());
     for (const k of this.keepers.filter((x) => x.on)) this.loop(`keeper:${k.name}`, k.everyMs, () => this.runKeeper(k));
     if (opts.api !== false) this.server = await startApi(this.cfg.port, this.cfg.host, { routes: this.routes() }, this.stream);
   }

@@ -11,6 +11,7 @@ export function installKeepers(engine: Engine): void {
   const c = engine.cfg.contracts;
   const url = engine.cfg.rpcUrls[0]!;
   const k = engine.cfg.keeperKey ? makeSigner(engine.cfg.keeperKey, engine.client, url) : null;
+  if (k) engine.signers.push({ role: "keeper", address: k.address });
   engine.keepers.push(pokeKeeper(engine.client, k, c));
   engine.keepers.push(settleKeeper(engine.client, k, engine.db, c));
   engine.keepers.push(liquidationKeeper(engine.client, k, engine.db, c, (engine.cfg.usdg ?? USDG) as `0x${string}`));
@@ -18,5 +19,6 @@ export function installKeepers(engine: Engine): void {
   engine.keepers.push(ordersKeeper(engine.client, k, engine.db, c));
   engine.keepers.push(vaultKeeper(engine.client, k, c, (engine.cfg.usdg ?? USDG) as `0x${string}`));
   const bot = engine.cfg.botKey ? makeSigner(engine.cfg.botKey, engine.client, url) : null;
+  if (bot) engine.signers.push({ role: "burn", address: bot.address });
   engine.keepers.push(burnKeeper(engine.client, bot, c.burnPot, c.splitter));
 }
