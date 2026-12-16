@@ -21,7 +21,8 @@ import { RatePoolsAbi } from "annum-sdk";
 import { recordVaults, vaultView, vaultHistory } from "./annum/vaults.js";
 import { recordChecks, uptime, CHECK_EVERY_S } from "./uptime.js";
 import { burnsView } from "./annum/burns.js";
-import { marketParam, walletParam, amountParam, termParam, rateParam, intParam, isId, TERM_DAYS } from "./api/params.js";
+import { seriesLive, seriesHistory, splitQuote, walletSeries } from "./annum/series.js";
+import { marketParam, walletParam, amountParam, termParam, rateParam, intParam, isId, isAddr, TERM_DAYS } from "./api/params.js";
 
 export interface Keeper {
   name: string;
@@ -289,6 +290,24 @@ export class Engine {
         if (!this.cfg.contracts.vaults.includes(v as `0x${string}`)) return undefined;
         return vaultHistory(this.db, v, Number(u.searchParams.get("from") ?? 0) || 0);
       }],
+      [/^\/api\/series$/, () => this.seriesList()],
+      [/^\/api\/series\/(0x[0-9a-fA-F]{40})$/, async (_r, u, m) => {
+        const a = m[1]!.toLowerCase();
+        const one = (await this.seriesList()).series.find((s) => s.address === a);
+        if (!one) return undefined;
+        return { ...one, history: seriesHistory(this.db, a, Number(u.searchParams.get("from") ?? 0) || 0) };
+      }],
+      [/^\/api\/wallet\/(0x[0-9a-fA-F]{40})\/series$/, (_r, _u, m) => {
+        const w = m[1]!.toLowerCase() as `0x${string}`;
+        return this.swr(`wseries:${w}`, 10_000, () => walletSeries(this.db, this.client, this.cfg.contracts, w));
+      }],
+      [/^\/api\/quote\/split$/, (_r, u) => {
+        const series = u.searchParams.get("series");
+        if (!isAddr(series)) throw new HttpError(400, "series is a series address (0x and 40 hex characters)");
+        const amount = amountParam(u, "amount");
+        if (!amount) throw new HttpError(400, "give an amount (raw USDG units)");
+        return splitQuote(this.db, this.client, this.cfg.contracts, series.toLowerCase() as `0x${string}`, amount);
+      }],
       [/^\/api\/contracts$/, () => ({ chainId: 4663, deployed: !!this.cfg.contracts.swaps, contracts: this.cfg.contracts, startBlock: this.cfg.startBlock.toString() })],
       [/^\/api\/burns$/, (_r, u) => this.burns(intParam(u, "limit", 100, 1, 500))],
       [/^\/api\/keepers$/, () => ({ keepers: this.keeperStatus(), wallets: this.walletStatus() })],
@@ -351,6 +370,11 @@ export class Engine {
     return this.swrCache.get(key)!.v as T;
   }
 
+  /** Every Principal and Yield series with its live figures and implied rate, kept for 15 seconds. */
+  seriesList() {
+    return this.swr("series", 15_000, () => seriesLive(this.db, this.client, this.cfg.contracts, (id) => marketById(this.db, id)?.collateralSymbol ?? null));
+  }
+
   private burns(limit: number) {
     return this.swr(`burns:${limit}`, 15_000, () => burnsView(this.db, this.client, this.cfg.contracts, limit));
   }
@@ -407,6 +431,7 @@ export class Engine {
     this.loop("checks", CHECK_EVERY_S * 1000, async () => this.checkOnce());
     if (this.annum.on) this.loop("annum", this.cfg.pollMs, () => this.annum.step());
     if (this.cfg.contracts.burnPot) this.loop("burns", 15_000, () => this.burns(100));
+    if (this.cfg.contracts.seriesFactory) this.loop("series", 60_000, () => this.seriesList());
     if (this.signers.length) this.loop("balances", 60_000, () => this.readBalances());
     if (this.cfg.contracts.feeds.length && this.cfg.contracts.pools) this.loop("feeds", 60_000, () => readFeeds(this.db, this.client, this.cfg.contracts));
     for (const k of this.keepers.filter((x) => x.on)) this.loop(`keeper:${k.name}`, k.everyMs, () => this.runKeeper(k));

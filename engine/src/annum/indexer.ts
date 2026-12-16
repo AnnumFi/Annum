@@ -2,7 +2,7 @@
 // the chain left them. Reads from the deployment block (ANNUM_START_BLOCK) to the head with the same range rules as the
 // rate history; a restart resumes from its cursor.
 import { decodeEventLog, type Abi, type Log, type PublicClient } from "viem";
-import { AnnumSwapsAbi, AnnumCapsAbi, AnnumPositionsAbi, AnnumVaultAbi, AnnumOrdersAbi, RatePoolsAbi, RateOracleAbi, MarginAssetsAbi, AnnumTimelockAbi, AnnumSplitterAbi, AnnumBurnPotAbi } from "annum-sdk";
+import { AnnumSwapsAbi, AnnumCapsAbi, AnnumPositionsAbi, AnnumVaultAbi, AnnumOrdersAbi, RatePoolsAbi, RateOracleAbi, MarginAssetsAbi, AnnumTimelockAbi, AnnumSplitterAbi, AnnumBurnPotAbi, AnnumSeriesFactoryAbi } from "annum-sdk";
 import { getLogsSplit, describeRpcError, type GetLogs } from "../chain/client.js";
 import { getMeta, setMeta, type DB } from "../db.js";
 import type { Contracts } from "../config.js";
@@ -57,6 +57,7 @@ export class AnnumIndexer {
     if (a === c.timelock) return AnnumTimelockAbi as Abi;
     if (a === c.splitter) return AnnumSplitterAbi as Abi;
     if (a === c.burnPot) return AnnumBurnPotAbi as Abi;
+    if (a === c.seriesFactory) return AnnumSeriesFactoryAbi as Abi;
     if (a === this.swapToken || a === this.capToken) return AnnumPositionsAbi as Abi;
     if (c.vaults.includes(a as `0x${string}`)) return AnnumVaultAbi as Abi;
     return null;
@@ -64,7 +65,7 @@ export class AnnumIndexer {
 
   addresses(): `0x${string}`[] {
     const c = this.d.contracts;
-    return [c.rates, c.margin, c.pools, c.swaps, c.caps, c.orders, c.timelock, c.splitter, c.burnPot, this.swapToken, this.capToken, ...c.vaults].filter((x): x is `0x${string}` => !!x);
+    return [c.rates, c.margin, c.pools, c.swaps, c.caps, c.orders, c.timelock, c.splitter, c.burnPot, c.seriesFactory, this.swapToken, this.capToken, ...c.vaults].filter((x): x is `0x${string}` => !!x);
   }
 
   async step(maxRange = 100_000n): Promise<number> {

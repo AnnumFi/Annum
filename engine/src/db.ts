@@ -73,6 +73,17 @@ CREATE TABLE IF NOT EXISTS practice_events (
   PRIMARY KEY (ref, action)
 );
 CREATE INDEX IF NOT EXISTS practice_events_at ON practice_events (action, at);
+-- phase one: every Principal and Yield series the factory created, read once from the chain
+CREATE TABLE IF NOT EXISTS series (
+  address TEXT PRIMARY KEY, market TEXT NOT NULL, maturity INTEGER NOT NULL, principal TEXT NOT NULL, feed TEXT,
+  name TEXT NOT NULL, symbol TEXT NOT NULL
+);
+-- each series' implied fixed rate (AnnumImpliedRate, null when not ready), its source and its supply, the last read of
+-- each hour
+CREATE TABLE IF NOT EXISTS series_hourly (
+  series TEXT NOT NULL, hour INTEGER NOT NULL, ts INTEGER NOT NULL, rate TEXT, source INTEGER NOT NULL, ready INTEGER NOT NULL,
+  principal_supply TEXT NOT NULL, yield_supply TEXT NOT NULL, total_assets TEXT NOT NULL, idx TEXT NOT NULL, PRIMARY KEY (series, hour)
+);
 CREATE TABLE IF NOT EXISTS keeper_runs (name TEXT NOT NULL, at INTEGER NOT NULL, ok INTEGER NOT NULL, detail TEXT, tx TEXT);
 CREATE INDEX IF NOT EXISTS keeper_runs_name ON keeper_runs (name, at);
 `;

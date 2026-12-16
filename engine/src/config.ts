@@ -18,6 +18,9 @@ export function parseEnvFile(text: string): Record<string, string> {
 
 const isAddr = (s: string | undefined): s is string => !!s && /^0x[0-9a-fA-F]{40}$/.test(s);
 
+/** The engine talks to one local node and nothing else (a fork on this machine). */
+export const localOnly = (env: NodeJS.ProcessEnv) => env.ANNUM_RPC_ONLY === "1" && /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?(\/|$)/.test(env.ANNUM_RPC_URL || "");
+
 export const CONTRACT_KEYS = {
   timelock: "ANNUM_TIMELOCK",
   rates: "ANNUM_RATES",
@@ -29,6 +32,8 @@ export const CONTRACT_KEYS = {
   lens: "ANNUM_LENS",
   splitter: "ANNUM_SPLITTER",
   burnPot: "ANNUM_BURN_POT",
+  seriesFactory: "ANNUM_SERIES_FACTORY",
+  impliedRate: "ANNUM_IMPLIED_RATE",
 } as const;
 
 export type Contracts = { [K in keyof typeof CONTRACT_KEYS]: `0x${string}` | null } & { vaults: `0x${string}`[]; feeds: `0x${string}`[] };
@@ -52,6 +57,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
     host: env.ANNUM_HOST || "0.0.0.0",
     pollMs: Math.max(1000, Number(env.ANNUM_POLL_MS || 5000)),
     keeperKey: env.ANNUM_KEEPER_KEY || "",
+    /** a local fork only: the keepers send from this account, which the local node holds unlocked (no key at all) */
+    keeperAccount: localOnly(env) && isAddr(env.ANNUM_KEEPER_ACCOUNT) ? (env.ANNUM_KEEPER_ACCOUNT.toLowerCase() as `0x${string}`) : null,
     botKey: env.ANNUM_BOT_KEY || "",
     /** history is kept for markets with at least this much USDG supplied (raw units); others are listed only */
     historyMinSupply: BigInt(env.ANNUM_HISTORY_MIN_SUPPLY || "1000000000"),

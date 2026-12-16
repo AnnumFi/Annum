@@ -23,6 +23,7 @@ The SDK wraps every route (see SDK.md); a site can call the SDK or the routes di
 | Portfolio | `/api/wallet/:address/positions`, `/api/positions/:id`, `/api/caps/:id` | `walletPositions()`, `position()`, `prepareClose()`, `prepareSettings()`, `prepareAddMargin()`, `prepareWithdrawMargin()`, `prepareClaim()`, `prepareClaimCap()` |
 | The curve | `/api/curve`, `/api/curve/history`, `/api/pools` | `curve()`, `curveHistory()`, `pools()` |
 | Liquidity | `/api/vaults`, `/api/vaults/:address`, `/api/vaults/:address/history` | `vaults()`, `vault()`, `prepareVaultDeposit()`, `prepareVaultRedeem()` |
+| Principal and Yield | `/api/series`, `/api/series/:address`, `/api/quote/split`, `/api/wallet/:address/series` | `series()`, `seriesOne()`, `quoteSplit()`, `walletSeries()`, `prepareSplit()`, `prepareRecombine()`, `prepareRedeem()`, `prepareClaimInterest()` |
 | Token | `/api/burns` | `burns()` |
 | Status | `/api/health`, `/api/uptime`, `/api/keepers` | `health()`, `uptime()`, `keepers()` |
 | Contracts | `/api/contracts` | `contracts()` |
@@ -288,7 +289,66 @@ Every burn lowers `totalSupply` by exactly `tokensBurned` (the pot checks it).
 ### `GET /api/contracts`
 
 `{ chainId, deployed, contracts: { timelock, rates, margin, pools, swaps, caps, orders, lens, splitter, burnPot,
-vaults: [...], feeds: [...] }, startBlock }`: every Annum address the engine knows (null until deployed).
+seriesFactory, impliedRate, vaults: [...], feeds: [...] }, startBlock }`: every Annum address the engine knows (null
+until deployed). `ANNUM_SERIES_FACTORY` and `ANNUM_IMPLIED_RATE` come from the same address file as the rest.
+
+## Principal and Yield
+
+Phase one (SERIES.md). The engine finds every series by reading the factory (`seriesList`), keeps each one's market,
+maturity, tokens and feed in SQLite, and reads the live figures and the implied rate of all of them in one multicall,
+kept for 15 seconds and refreshed every minute. The implied rate is the contract's (`AnnumImpliedRate`), recorded once an
+hour for its history. Times are the chain's clock. Before the factory is deployed every route answers with
+`deployed: false` or `available: false` and a reason.
+
+### `GET /api/series`
+
+```json
+{ "deployed": true, "at": 1797412000, "factory": "0x...", "implied": "0x...",
+  "schedule": [1798761600, 1801440000, 1803859200, 1806537600, 1814400000, 1822348800],
+  "series": [{ "address": "0x...", "market": "0xc845...", "collateralSymbol": "USDe", "maturity": 1801440000,
+    "date": "31 Jan 2027", "kind": "monthly", "principal": "0x...", "feed": "0x...", "name": "Annum Yield, USDe market, 31 Jan 2027",
+    "symbol": "YT-USDe-31JAN2027", "matured": false, "paused": false, "principalSupply": "250000000000",
+    "yieldSupply": "250000000000", "totalAssets": "250310000000", "index": "1031200000000000000", "maturityIndex": "0",
+    "implied": { "rate": "38400000000000000", "source": "morpho average", "ready": true }, "principalPrice": "996512" }] }
+```
+
+`schedule` is every maturity that may exist now (the factory's `schedule()`). The address of a series is its Yield
+token. `implied.source` is `pools`, `nearest pool`, `morpho average` or `none` (not ready; `rate` is null).
+`principalPrice` is one USDG of Principal (1,000,000 units) discounted at the implied rate for the time left: a value at
+that rate, not a price anyone paid; one USDG once matured, null with no rate.
+
+### `GET /api/series/:address?from=`
+
+One series as above, plus `history: [{ ts, rate, source, principalSupply, yieldSupply, totalAssets }]`, one point an
+hour. `404` for an address that is not a series.
+
+### `GET /api/quote/split?series=&amount=`
+
+```json
+{ "available": true, "series": "0x...", "amount": "10000000000", "minted": "9999999999", "maturity": 1801440000,
+  "secondsLeft": 4028000, "impliedRate": "38400000000000000", "impliedSource": "morpho average",
+  "principalValue": "9958047000", "yieldValue": "41952999", "expectedInterest": "42375000" }
+```
+
+`minted` is the Principal and the Yield a split of `amount` USDG units gives now (each; the contract's `previewSplit`).
+`principalValue` and `yieldValue` are what they are worth at the implied rate; `expectedInterest` what the Yield would
+collect to maturity if Morpho's supply rate averaged that rate (an estimate, the rate floats). `available: false` with a
+`reason` when the series has matured, splits are paused on its market, or the amount is too small; `404` for an
+unknown series.
+
+### `GET /api/wallet/:address/series`
+
+`{ wallet, holdings: [{ series, market, maturity, date, matured, principal, yield, claimable, principalAssets }] }`: every
+series where the wallet holds Principal or Yield or has interest to claim. `claimable` is the interest in USDG units now;
+`principalAssets` what redeeming all of its Principal pays now (before maturity, at the index now). Kept for 10 seconds.
+
+### The series keeper
+
+With `ANNUM_KEEPER_KEY` and the factory set, the `series` keeper runs every minute with the swap desk's wallet, taking
+its turn with every other keeper on that wallet (`inTurn`, keepers/wallet.ts). For each market the factory lists it
+creates every series that is due (`nextDue`, then `create`), and it calls `checkpoint` on every series that has matured
+without a maturity index. On a local fork only (`ANNUM_RPC_URL` on 127.0.0.1 with `ANNUM_RPC_ONLY=1`),
+`ANNUM_KEEPER_ACCOUNT` names an account the node holds unlocked instead of a key.
 
 ## Stats
 
