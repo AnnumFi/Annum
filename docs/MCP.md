@@ -1,8 +1,8 @@
 # MCP server (`annum-mcp`)
 
 An MCP server that lets an AI agent read Morpho's real USDG rates on Robinhood Chain, Annum's curve and quotes, and
-prepare unsigned transactions to lock a loan's rate, take a fixed-rate loan in one step, earn a fixed rate or buy a
-cap. It never holds a key and never sends anything: every `prepare_*` tool returns transactions for the user's own
+prepare unsigned transactions to lock a loan's rate, take a fixed-rate loan in one step, earn a fixed rate, buy a
+cap, or split a deposit into Principal and Yield. It never holds a key and never sends anything: every `prepare_*` tool returns transactions for the user's own
 wallet to sign.
 
 ```json
@@ -32,6 +32,14 @@ when absent).
 | `position` | one swap with its live equity, maintenance and close value |
 | `prepare_close` | close a swap or earn position at the market |
 | `prepare_settings` | auto-renewal on or off, renewal rate limit, loss limit |
+| `list_series` | every Principal and Yield series (or one market's): maturity, supply, deposit, implied fixed rate and its source |
+| `implied_rate` | one series' implied rate now, what Principal and Yield are worth at it, and its history by the hour |
+| `quote_split` | a split: Principal and Yield received, their value at the implied rate, the Yield's expected interest |
+| `series_positions` | a wallet's Principal, Yield, interest to claim and what its Principal redeems for |
+| `prepare_split` | approval (if needed) and the split, refused with the reason when the quote is not available |
+| `prepare_recombine` | equal Principal and Yield back to USDG, with unclaimed interest |
+| `prepare_redeem` | from maturity, Principal straight to USDG |
+| `prepare_claim_interest` | the Yield's interest so far, as USDG |
 | `vaults` | liquidity vaults: holdings, fees, share price history, what can leave, stress loss |
 | `burns` | the token's burn log |
 | `engine_status` | whether the engine, its sources and keepers are current |

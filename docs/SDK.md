@@ -54,6 +54,9 @@ Engine errors throw `EngineError` with the HTTP `status` and the engine's messag
 | `burns()` | `GET /api/burns` |
 | `health()`, `uptime(hours)`, `keepers()` | `GET /api/health`, `/api/uptime`, `/api/keepers` |
 | `contracts()` | `GET /api/contracts` (cached) |
+| `series()`, `seriesOne(address)` | `GET /api/series`, `/api/series/:address` |
+| `quoteSplit({ series, amount })` | `GET /api/quote/split` |
+| `walletSeries(wallet)` | `GET /api/wallet/:address/series` |
 
 `term` is 7, 30, 90 or 180 (days) or the same in seconds; any other term throws a `RangeError` before anything is
 asked of the engine.
@@ -65,6 +68,8 @@ asked of the engine.
 - `annum.readLoans(wallet, markets)` / `readLoans(client, wallet, markets)`: a wallet's loans (debt now, collateral,
   rate now) on the given markets.
 - `readParams(client, marketId)`: a market's parameters from Morpho.
+- `annum.readSeries(series)`, `annum.readHolding(series, wallet)`, `annum.readImpliedRate(series)`: a Principal and
+  Yield series' figures, a wallet's holding in it, and its implied rate with the source, from the contracts.
 
 ## Unsigned transactions
 
@@ -86,6 +91,11 @@ when the wallet's allowance is short.
 | `prepareSettings(id, autoRoll, rollLimit, lossLimit)` | renewal and loss limit |
 | `prepareClaim(to, token?)`, `prepareClaimCap(to)` | claim what settlements, stops, liquidations and caps credited |
 | `prepareVaultDeposit(vault, amount, wallet)`, `prepareVaultRedeem(vault, shares, wallet)` | liquidity vaults |
+| `prepareSplit({ series, amount, wallet, to? })` | approval of USDG for the series (if short), then split into Principal and Yield |
+| `prepareRecombine({ series, amount, to })` | equal Principal and Yield back to USDG, with the caller's unclaimed interest |
+| `prepareRedeem({ series, amount, to })` | from maturity, Principal to USDG in one step |
+| `prepareClaimInterest({ series, to })` | the Yield's interest so far, as USDG |
+| `prepareCreateSeries({ market, maturity })` | create a scheduled series (anyone; the keeper usually has) |
 
 ### A fixed-rate loan in one step
 
@@ -155,6 +165,10 @@ side, term))`).
   `poolId`, `initialMargin`, `maintenanceMargin`, `feeFor`, `interestFor`, `earnAtEnd`, `DEFAULT_RULES`.
 - Caps: `capRate`, `capPrice`, `capPayout`, `CAP_BAND`, `DEFAULT_CAP_VOL`, and the pieces `cdf`, `pdf`, `expNeg`,
   `averageSpread`, `callOnAverage`.
+- Principal and Yield (as SeriesCalendar, AnnumSeries and AnnumImpliedRate): `seriesSchedule(ts)`, `isScheduled`,
+  `isMonthEnd`, `isQuarterEnd`, `monthEndAfter`, `quarterEndAfter`, `monthStart`, `civil`, `seriesDate` ("31 Jan 2027"),
+  `seriesKind`, `principalValue(amount, rate, secondsLeft)`, `yieldValue`, `expectedInterest`, `interestShares`,
+  `impliedSource`, `IMPLIED_SOURCES`, and the types `SeriesView`, `SeriesList`, `SeriesHolding`, `SplitQuote`.
 - Text: `formatUsdg`, `parseUsdg`, `formatRate`, `parseRate`, `formatFixed`, `parseFixed`.
 - Addresses: `normalizeAddress`, `sameAddress` (case-insensitive), `isAddress`.
 
@@ -165,5 +179,21 @@ side, term))`).
 `MARGIN_TOKENS` (NVDA, TSLA, SPY with their feeds), `FEED_USDG_USD`. ABIs: `MorphoAbi`, `MorphoOracleAbi`, `IrmAbi`, `Erc20Abi`,
 `FeedAbi`, and every Annum contract's (`RateOracleAbi`, `RatePoolsAbi`, `AnnumSwapsAbi`, `AnnumPositionsAbi`,
 `MarginAssetsAbi`, `AnnumLensAbi`, `AnnumCapsAbi`, `AnnumOrdersAbi`, `AnnumRateFeedAbi`, `AnnumVaultAbi`,
-`AnnumTimelockAbi`, `AnnumSplitterAbi`, `AnnumBurnPotAbi`, all in `ANNUM_ABIS`), generated from the Foundry build by
+`AnnumTimelockAbi`, `AnnumSplitterAbi`, `AnnumBurnPotAbi`, `AnnumSeriesAbi`, `AnnumPrincipalAbi`,
+`AnnumSeriesFactoryAbi`, `AnnumImpliedRateAbi`, `AnnumSeriesRateFeedAbi`, all in `ANNUM_ABIS`), generated from the Foundry build by
 `scripts/sync-abis.mjs`.
+
+## Principal and Yield
+
+```ts
+const { series } = await annum.series();
+const s = series.find((x) => !x.matured && x.collateralSymbol === "USDe")!;
+const q = await annum.quoteSplit({ series: s.address, amount: parseUsdg("10000") });
+// q.minted Principal and Yield each; q.impliedRate and q.impliedSource; q.principalValue at that rate
+const txs = await annum.prepareSplit({ series: s.address, amount: parseUsdg("10000"), wallet });
+// later: prepareClaimInterest, prepareRecombine, and from maturity prepareRedeem
+```
+
+Send prepared calls one after another, estimating each with `gasFor(tx, wallet)` once the call before it has landed
+(a quarter more plus 60,000, `gasWithRoom`). The implied rate is Annum's supply pools' fixed rate for the time left, or
+Morpho's 6 hour average while no pool has a price; it is not a market price (SERIES.md).

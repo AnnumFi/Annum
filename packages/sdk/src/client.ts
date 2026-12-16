@@ -5,7 +5,8 @@ import { createPublicClient, http } from "viem";
 import { robinhoodChain, PUBLIC_RPC, CHAIN_ID } from "./chain.js";
 import { USDG, MORPHO } from "./addresses.js";
 import { Erc20Abi, IrmAbi, MorphoAbi, MorphoOracleAbi } from "./abis.js";
-import { AnnumSwapsAbi, AnnumCapsAbi, AnnumOrdersAbi, AnnumVaultAbi } from "./annum-abis.js";
+import { AnnumSwapsAbi, AnnumCapsAbi, AnnumOrdersAbi, AnnumVaultAbi, AnnumSeriesAbi, AnnumSeriesFactoryAbi, AnnumImpliedRateAbi } from "./annum-abis.js";
+import { impliedSource, type ImpliedSource, type SeriesHolding, type SeriesList, type SeriesView, type SplitQuote } from "./series.js";
 import { readRate } from "./rates.js";
 import { readLoans } from "./loans.js";
 import { poolId, termDays, type Side } from "./terms.js";
@@ -25,6 +26,9 @@ export interface AnnumAddresses {
   lens: `0x${string}` | null;
   splitter: `0x${string}` | null;
   burnPot: `0x${string}` | null;
+  /** phase one: the register of Principal and Yield series, and the implied rate */
+  seriesFactory: `0x${string}` | null;
+  impliedRate: `0x${string}` | null;
   vaults: `0x${string}`[];
   feeds: `0x${string}`[];
 }
@@ -110,6 +114,14 @@ export class Annum {
   health() { return this.get(`/health`); }
   uptime(hours?: number) { return this.get(`/uptime`, { hours }); }
   keepers() { return this.get(`/keepers`); }
+  /** Every Principal and Yield series with its supply, its value and its implied fixed rate. */
+  series() { return this.get<SeriesList>(`/series`); }
+  /** One series, with its implied rate over time. */
+  seriesOne(address: string) { return this.get<SeriesView & { history: { ts: number; rate: string | null; source: ImpliedSource }[] }>(`/series/${address}`); }
+  /** A wallet's Principal, Yield and unclaimed interest in every series. */
+  walletSeries(wallet: string) { return this.get<{ wallet: string; holdings: SeriesHolding[] }>(`/wallet/${wallet}/series`); }
+  /** What a split of `amount` USDG gives: Principal and Yield, and what each is worth at the implied rate. */
+  quoteSplit(o: { series: string; amount: bigint }) { return this.get<SplitQuote>(`/quote/split`, { series: o.series, amount: o.amount }); }
 
   /** Annum's contract addresses: as given, or from the engine. */
   async contracts(): Promise<Partial<AnnumAddresses>> {
@@ -347,6 +359,54 @@ export class Annum {
 
   async prepareClaimCap(to: `0x${string}`) {
     return [this.tx(await this.need("caps"), encodeFunctionData({ abi: AnnumCapsAbi, functionName: "claim", args: [to] }), "claim cap payouts")];
+  }
+
+  // ---------- Principal and Yield ----------
+
+  /** Split USDG into Principal and Yield of one series: an approval of USDG for the series if short, then the split.
+   *  Both halves go to `to` (the wallet when absent). */
+  async prepareSplit(o: { series: `0x${string}`; amount: bigint; wallet: `0x${string}`; to?: `0x${string}` }): Promise<Tx[]> {
+    if (o.amount <= 0n) throw new RangeError("the amount to split must be more than zero");
+    return [...(await this.approvals(o.wallet, o.series, o.amount)), this.tx(o.series, encodeFunctionData({ abi: AnnumSeriesAbi, functionName: "split", args: [o.amount, o.to ?? o.wallet] }), `split ${o.amount} USDG units into Principal and Yield`)];
+  }
+
+  /** Recombine equal Principal and Yield back into USDG, with all the caller's unclaimed interest. */
+  async prepareRecombine(o: { series: `0x${string}`; amount: bigint; to: `0x${string}` }): Promise<Tx[]> {
+    if (o.amount <= 0n) throw new RangeError("the amount to recombine must be more than zero");
+    return [this.tx(o.series, encodeFunctionData({ abi: AnnumSeriesAbi, functionName: "recombine", args: [o.amount, o.to] }), `recombine ${o.amount} units of Principal and Yield`)];
+  }
+
+  /** From maturity: redeem Principal for USDG in one step. */
+  async prepareRedeem(o: { series: `0x${string}`; amount: bigint; to: `0x${string}` }): Promise<Tx[]> {
+    if (o.amount <= 0n) throw new RangeError("the amount to redeem must be more than zero");
+    return [this.tx(o.series, encodeFunctionData({ abi: AnnumSeriesAbi, functionName: "redeem", args: [o.amount, o.to] }), `redeem ${o.amount} units of Principal`)];
+  }
+
+  /** Claim the interest a wallet's Yield has collected, as USDG. */
+  async prepareClaimInterest(o: { series: `0x${string}`; to: `0x${string}` }): Promise<Tx[]> {
+    return [this.tx(o.series, encodeFunctionData({ abi: AnnumSeriesAbi, functionName: "claim", args: [o.to] }), "claim the Yield's interest")];
+  }
+
+  /** Create a scheduled series (anyone may, once its date is due; Annum's keeper usually has). */
+  async prepareCreateSeries(o: { market: `0x${string}`; maturity: bigint | number }): Promise<Tx[]> {
+    const f = await this.need("seriesFactory");
+    return [this.tx(f, encodeFunctionData({ abi: AnnumSeriesFactoryAbi, functionName: "create", args: [o.market, BigInt(o.maturity)] }), `create the series maturing at ${o.maturity}`)];
+  }
+
+  /** A series' figures, read from the chain (AnnumSeries.summary). */
+  async readSeries(series: `0x${string}`) {
+    return (await this.client.readContract({ address: series, abi: AnnumSeriesAbi, functionName: "summary" })) as { market: `0x${string}`; maturity: bigint; principal: `0x${string}`; yieldToken: `0x${string}`; matured: boolean; paused: boolean; principalSupply: bigint; yieldSupply: bigint; totalShares: bigint; totalAssets: bigint; reserveShares: bigint; index: bigint; maturityIndex: bigint; morphoIndex: bigint };
+  }
+
+  /** A wallet's Principal, Yield and unclaimed interest in one series, read from the chain. */
+  async readHolding(series: `0x${string}`, wallet: `0x${string}`) {
+    return (await this.client.readContract({ address: series, abi: AnnumSeriesAbi, functionName: "holding", args: [wallet] })) as { principal: bigint; yield: bigint; claimableShares: bigint; claimableAssets: bigint; principalAssets: bigint };
+  }
+
+  /** A series' implied fixed rate, read from the chain, and where it came from (see AnnumImpliedRate). */
+  async readImpliedRate(series: `0x${string}`): Promise<{ rate: bigint; source: ImpliedSource; ready: boolean }> {
+    const r = (await this.client.readContract({ address: await this.need("impliedRate"), abi: AnnumImpliedRateAbi, functionName: "rateOf", args: [series] })) as readonly [bigint, number, boolean];
+    return { rate: r[0], source: impliedSource(r[1]), ready: r[2] };
   }
 
   async prepareVaultDeposit(vault: `0x${string}`, amount: bigint, wallet: `0x${string}`) {

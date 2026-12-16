@@ -1,10 +1,11 @@
 // The Annum MCP server: Morpho's real USDG rates, Annum's curve and quotes, and unsigned transactions to lock a rate,
-// take a fixed-rate loan in one step, earn a fixed rate or buy a cap, as tools an AI agent can call. Read-only and keyless by design: it prepares
+// take a fixed-rate loan in one step, earn a fixed rate, buy a cap, or split a deposit into Principal and Yield, as
+// tools an AI agent can call. Read-only and keyless by design: it prepares
 // transactions, it never signs or sends one. Amounts are taken and given as decimal text (USDG, percent a year) and also
 // returned in raw units.
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { Annum, formatFixed, formatRate, formatUsdg, parseFixed, parseRate, parseUsdg, type Tx } from "annum-sdk";
+import { Annum, formatFixed, formatRate, formatUsdg, parseFixed, parseRate, parseUsdg, seriesSchedule, seriesDate, seriesKind, type SeriesView, type Tx } from "annum-sdk";
 
 export interface ServerOptions {
   /** the engine's API root; defaults to the public engine at https://annumfi.fun/api/engine */
@@ -13,7 +14,7 @@ export interface ServerOptions {
   rpcUrl?: string;
 }
 
-const VERSION = "0.3.0";
+const VERSION = "0.4.0";
 const big = (_k: string, x: unknown) => (typeof x === "bigint" ? x.toString() : x);
 const text = (v: unknown) => ({ content: [{ type: "text" as const, text: JSON.stringify(v, big, 2) }] });
 const fail = (m: string) => ({ content: [{ type: "text" as const, text: m }], isError: true });
@@ -30,8 +31,8 @@ function readable(q: Record<string, unknown>) {
   const out: Record<string, unknown> = { ...q };
   for (const [k, v] of Object.entries(q)) {
     if (typeof v !== "string" || !/^-?\d+$/.test(v)) continue;
-    if (/Apr$|Rate$|^strike$|^forward$|^vol$|^band$/.test(k)) out[`${k}Text`] = formatRate(BigInt(v));
-    else if (/^(debt|notional|amount|fee|deposit|atEnd|atTodayRate|costAtToday|lockedCost|saving|initialMargin|premium|cost|maxPayout|floatingCost|saved)$/.test(k)) out[`${k}Text`] = `${formatUsdg(BigInt(v))} USDG`;
+    if (/Apr$|Rate$|^strike$|^forward$|^vol$|^band$/.test(k) && !/^(secondsLeft|maturity)$/.test(k)) out[`${k}Text`] = formatRate(BigInt(v));
+    else if (/^(debt|notional|amount|fee|deposit|atEnd|atTodayRate|costAtToday|lockedCost|saving|initialMargin|premium|cost|maxPayout|floatingCost|saved|minted|principalValue|yieldValue|expectedInterest)$/.test(k)) out[`${k}Text`] = `${formatUsdg(BigInt(v))} USDG`;
   }
   return out;
 }
@@ -172,6 +173,75 @@ export function createServer(o: ServerOptions = {}): McpServer {
 
   server.registerTool("prepare_settings", { title: "Prepare: renewal and loss limit", description: "An unsigned transaction that turns auto-renewal on or off, sets the worst renewal rate and the loss limit of a swap.", inputSchema: { id: z.number().int().min(1), autoRoll: z.boolean(), rollLimit: pct("renew only at or better than this rate (empty: any rate)").optional(), lossLimit: usdg("close at the market once the loss reaches this") } }, (a) =>
     run(async () => ({ chainId: 4663, transactions: txJson(await annum.prepareSettings(BigInt(a.id), a.autoRoll, a.rollLimit ? parseRate(a.rollLimit) : 0n, parseUsdg(a.lossLimit))) })),
+  );
+
+  // ---------- Principal and Yield (phase one) ----------
+
+  const seriesAddr = z.string().regex(/^0x[0-9a-fA-F]{40}$/).describe("a series address (from list_series)");
+  const seriesLine = (s: SeriesView) => ({
+    series: s.address,
+    market: s.market,
+    collateral: s.collateralSymbol,
+    maturity: s.maturity,
+    ends: s.date,
+    kind: s.kind,
+    matured: s.matured,
+    splitsPaused: s.paused,
+    principalToken: s.principal,
+    yieldToken: s.address,
+    principalSupply: `${formatUsdg(BigInt(s.principalSupply))} USDG`,
+    deposit: `${formatUsdg(BigInt(s.totalAssets))} USDG`,
+    impliedRate: s.implied.rate === null ? null : formatRate(BigInt(s.implied.rate)),
+    impliedSource: s.implied.source,
+    principalWorthPerUsdg: s.principalPrice === null ? null : formatFixed(BigInt(s.principalPrice), 6),
+    feed: s.feed,
+  });
+
+  server.registerTool("list_series", { title: "Principal and Yield series", description: "Every Principal and Yield series: each splits a Morpho USDG deposit into a Principal token (one USDG at maturity) and a Yield token (all the floating interest until then). One series per market for each month-end and quarter-end in the schedule. With each: maturity, supply, the deposit, and the implied fixed rate with its source. The implied rate is not a market price: it comes from Annum's supply-side rate pools for the time left (or Morpho's own 6 hour average when no pool has a price).", inputSchema: { market: id32.optional() } }, ({ market }) =>
+    run(async () => {
+      const l = await annum.series();
+      const rows = l.series.filter((s) => !market || s.market.toLowerCase() === market.toLowerCase());
+      return { deployed: l.deployed, schedule: (l.schedule.length ? l.schedule : seriesSchedule(Math.floor(Date.now() / 1000))).map((t) => ({ maturity: t, ends: seriesDate(t), kind: seriesKind(t) })), series: rows.map(seriesLine) };
+    }),
+  );
+
+  server.registerTool("implied_rate", { title: "A series' implied fixed rate", description: "One series' implied fixed rate now (the same number its AggregatorV3 feed answers), where it comes from (pools: the supply pools for the two terms around the time left, on a line; nearest pool; morpho average: Morpho's 6 hour average supply rate), what a unit of Principal and of Yield are worth at it, and its history an hour at a time. It is derived from Annum's rate pools, not a market price for the tokens.", inputSchema: { series: seriesAddr } }, ({ series }) =>
+    run(async () => {
+      const s = await annum.seriesOne(series);
+      return { ...seriesLine(s), history: s.history.map((p) => ({ ts: p.ts, rate: p.rate === null ? null : formatRate(BigInt(p.rate)), source: p.source })) };
+    }),
+  );
+
+  server.registerTool("quote_split", { title: "Quote: split into Principal and Yield", description: "What splitting an amount of USDG into a series gives: equal Principal and Yield (to a unit of rounding), what each is worth today at the implied rate, and the interest the Yield would collect to maturity if Morpho's supply rate averaged that rate (an expectation, never a promise).", inputSchema: { series: seriesAddr, amount: usdg("amount to split") } }, ({ series, amount }) =>
+    run(async () => readable((await annum.quoteSplit({ series, amount: parseUsdg(amount) })) as unknown as Record<string, unknown>)),
+  );
+
+  server.registerTool("series_positions", { title: "A wallet's Principal and Yield", description: "Every series where a wallet holds Principal or Yield or has unclaimed interest: the amounts, the interest it can claim now, and what its Principal redeems for.", inputSchema: { wallet: addr } }, ({ wallet }) =>
+    run(async () => {
+      const h = await annum.walletSeries(wallet);
+      return { wallet, holdings: h.holdings.map((x) => ({ series: x.series, ends: x.date, matured: x.matured, principal: `${formatUsdg(BigInt(x.principal))}`, yield: `${formatUsdg(BigInt(x.yield))}`, claimableInterest: `${formatUsdg(BigInt(x.claimable), 6)} USDG`, principalRedeemsFor: `${formatUsdg(BigInt(x.principalAssets))} USDG`, raw: x })) };
+    }),
+  );
+
+  server.registerTool("prepare_split", { title: "Prepare: split into Principal and Yield", description: "Unsigned transactions that deposit USDG into the series' Morpho market and mint equal Principal and Yield to the wallet: a USDG approval if needed, then the split. Never sends anything.", inputSchema: { series: seriesAddr, wallet: addr, amount: usdg("amount to split") } }, (a) =>
+    run(async () => {
+      const amount = parseUsdg(a.amount);
+      const q = await annum.quoteSplit({ series: a.series, amount });
+      if (!q.available) throw new Error(`no split: ${q.reason ?? "not available"}`);
+      return { chainId: 4663, quote: readable(q as unknown as Record<string, unknown>), transactions: txJson(await annum.prepareSplit({ series: a.series as `0x${string}`, amount, wallet: a.wallet as `0x${string}` })) };
+    }),
+  );
+
+  server.registerTool("prepare_recombine", { title: "Prepare: recombine Principal and Yield", description: "An unsigned transaction that burns equal Principal and Yield of a series and pays their USDG back, with all the wallet's unclaimed interest. Works at any time. Never sends anything.", inputSchema: { series: seriesAddr, to: addr, amount: usdg("Principal and Yield to recombine, each") } }, (a) =>
+    run(async () => ({ chainId: 4663, transactions: txJson(await annum.prepareRecombine({ series: a.series as `0x${string}`, amount: parseUsdg(a.amount), to: a.to as `0x${string}` })) })),
+  );
+
+  server.registerTool("prepare_redeem", { title: "Prepare: redeem Principal", description: "From maturity: an unsigned transaction that redeems Principal straight to USDG, one USDG a unit (plus Morpho's interest since maturity). Never sends anything.", inputSchema: { series: seriesAddr, to: addr, amount: usdg("Principal to redeem") } }, (a) =>
+    run(async () => ({ chainId: 4663, transactions: txJson(await annum.prepareRedeem({ series: a.series as `0x${string}`, amount: parseUsdg(a.amount), to: a.to as `0x${string}` })) })),
+  );
+
+  server.registerTool("prepare_claim_interest", { title: "Prepare: claim the Yield's interest", description: "An unsigned transaction that pays out, as USDG, all the interest a wallet's Yield in a series has collected so far. Never sends anything.", inputSchema: { series: seriesAddr, to: addr } }, (a) =>
+    run(async () => ({ chainId: 4663, transactions: txJson(await annum.prepareClaimInterest({ series: a.series as `0x${string}`, to: a.to as `0x${string}` })) })),
   );
 
   server.registerTool("vaults", { title: "Liquidity vaults", description: "Each liquidity vault: what it holds and where, fees earned, how its share price moved, what could be withdrawn now, and the loss its pools are sized to absorb.", inputSchema: {} }, () => run(() => annum.vaults()));

@@ -51,7 +51,7 @@ describe("annum MCP server", () => {
   it("lists its tools", async () => {
     const c = await connect();
     const names = (await c.listTools()).tools.map((t) => t.name).sort();
-    expect(names).toEqual(["burns", "engine_status", "lookback", "market_history", "position", "positions", "prepare_cap", "prepare_close", "prepare_earn", "prepare_fixed_loan", "prepare_lock", "prepare_settings", "quote_cap", "quote_earn", "quote_lock", "rate_board", "rate_curve", "vaults", "wallet_loans"]);
+    expect(names).toEqual(["burns", "engine_status", "implied_rate", "list_series", "lookback", "market_history", "position", "positions", "prepare_cap", "prepare_claim_interest", "prepare_close", "prepare_earn", "prepare_fixed_loan", "prepare_lock", "prepare_recombine", "prepare_redeem", "prepare_settings", "prepare_split", "quote_cap", "quote_earn", "quote_lock", "quote_split", "rate_board", "rate_curve", "series_positions", "vaults", "wallet_loans"]);
   });
 
   it("reads the rate board as readable figures", async () => {
