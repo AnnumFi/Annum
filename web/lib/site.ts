@@ -18,8 +18,8 @@ export const NAV = [
   { href: "/earn", label: "Earn" },
   { href: "/caps", label: "Caps" },
   { href: "/liquidity", label: "Liquidity" },
-  { href: "/curve", label: "Curve" },
   { href: "/practice", label: "Practice" },
+  { href: "/roadmap", label: "Roadmap" },
 ] as const;
 
 /** Every page, grouped as the menu and the footer show them. */
@@ -58,6 +58,7 @@ export const GROUPS = [
     links: [
       { href: "/status", label: "Status" },
       { href: "/contracts", label: "Contracts" },
+      { href: "/roadmap", label: "Roadmap" },
       { href: "/legal/risk", label: "Risk" },
       { href: "/legal/terms", label: "Terms" },
       { href: "/legal/privacy", label: "Privacy" },
@@ -69,7 +70,7 @@ export const GROUPS = [
 export const MENU_WIDE = [
   { title: "Your desk", links: [{ href: "/portfolio", label: "Portfolio" }, { href: "/orders", label: "Limit orders" }] },
   { title: "Builders", links: [{ href: "/docs/sdk", label: "SDK" }, { href: "/docs/mcp", label: "MCP server" }, { href: "/docs/api", label: "API" }] },
-  { title: "The record", links: [{ href: "/status", label: "Status" }, { href: "/contracts", label: "Contracts" }] },
+  { title: "The record", links: [{ href: "/status", label: "Status" }, { href: "/contracts", label: "Contracts" }, { href: "/roadmap", label: "Roadmap" }] },
   { title: "Legal", links: [{ href: "/legal/risk", label: "Risk" }, { href: "/legal/terms", label: "Terms" }, { href: "/legal/privacy", label: "Privacy" }] },
 ] as const;
 

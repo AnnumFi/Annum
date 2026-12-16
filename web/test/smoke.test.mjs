@@ -62,7 +62,7 @@ const seen = (html) => html.replace(/<!-- -->/g, "").replace(/<script[\s\S]*?<\/
 // the long dash and the en dash, by their code points
 const LONG_DASH = new RegExp("[" + String.fromCharCode(0x2014, 0x2013) + "]");
 
-const PAGES = ["/", "/markets", `/markets/${MARKET}`, "/loan", "/lock", "/earn", "/caps", "/curve", "/orders", "/portfolio", "/liquidity", "/token", "/status", "/contracts", "/practice", "/legal/terms", "/legal/privacy", "/legal/risk", "/docs/sdk", "/docs/mcp", "/docs/api"];
+const PAGES = ["/", "/markets", `/markets/${MARKET}`, "/loan", "/lock", "/earn", "/caps", "/curve", "/orders", "/portfolio", "/liquidity", "/token", "/status", "/contracts", "/roadmap", "/practice", "/legal/terms", "/legal/privacy", "/legal/risk", "/docs/sdk", "/docs/mcp", "/docs/api"];
 const HOSTILE = ["/nope", "/markets/0x123", "/markets/" + "zz".repeat(33), `/markets/${UNKNOWN_MARKET}`, `/markets/${MARKET.toUpperCase()}`, `/markets/${MARKET}/extra`, "/legal/nope", "/.env", "/markets/%00", "/lock/..%2f..%2fetc%2fpasswd", "/api/engine/state", "/api/engine/wallet/0x123/loans", "/api/engine/markets/0x123", "/api/engine/..%2f..%2fetc%2fpasswd", "/api/engine/board/extra", "/wp-admin", "/admin"];
 
 test("every page answers 200 with its own title", async () => {
@@ -150,7 +150,7 @@ test("the chrome is the same on every page: wordmark, section nav, GitHub and X,
     const header = html.slice(html.indexOf("<header"), html.indexOf("</header>"));
     assert.match(header, /class="brand"[^>]*href="\/"/, `${p}: the wordmark links home`);
     assert.ok(header.indexOf('class="brand"') < header.indexOf('class="nav"'), `${p}: the wordmark comes first`);
-    for (const href of ["/markets", "/loan", "/lock", "/earn", "/caps", "/curve", "/liquidity", "/practice"]) assert.ok(header.includes(`href="${href}"`), `${p}: the nav lacks ${href}`);
+    for (const href of ["/markets", "/loan", "/lock", "/earn", "/caps", "/liquidity", "/practice", "/roadmap"]) assert.ok(header.includes(`href="${href}"`), `${p}: the nav lacks ${href}`);
     assert.match(header, /<a class="ic" href="https:\/\/github\.com\/AnnumFi\/Annum"[^>]*aria-label="GitHub"/, `${p}: GitHub icon`);
     assert.match(header, /<a class="ic" href="https:\/\/x\.com\/AnnumFi"[^>]*aria-label="X"/, `${p}: X icon`);
     assert.match(header, /class="buy" href="\/lock"[^>]*>Launch app</, `${p}: Launch app`);
@@ -162,7 +162,30 @@ test("the chrome is the same on every page: wordmark, section nav, GitHub and X,
     assert.ok(on.length <= 1, `${p}: more than one page is marked`);
   }
   const menu = (await get("/")).html;
-  for (const href of ["/orders", "/portfolio", "/token", "/status", "/contracts", "/legal/risk", "/legal/terms", "/legal/privacy"]) assert.ok(menu.includes(`href="${href}"`), `the menu and footer lack ${href}`);
+  for (const href of ["/orders", "/portfolio", "/token", "/status", "/contracts", "/roadmap", "/legal/risk", "/legal/terms", "/legal/privacy"]) assert.ok(menu.includes(`href="${href}"`), `the menu and footer lack ${href}`);
+});
+
+test("the roadmap answers 200 and lists ten phases of four parts, none of them marked live", async () => {
+  const { status, html } = await get("/roadmap");
+  assert.equal(status, 200);
+  const phases = html.split('<section class="rm-ph"').slice(1);
+  assert.equal(phases.length, 10, "ten phases");
+  const names = ["Principal and Yield", "The rate AMM", "Stock token rates", "Every market", "Protection", "The position market", "Vault strategies", "Fixed rate credit", "Builders, agents and mobile", "The rate of Robinhood Chain"];
+  phases.forEach((p, i) => {
+    const n = String(i + 1).padStart(2, "0");
+    assert.ok(p.startsWith(` id="phase-${n}"`), `phase ${n} has its anchor`);
+    assert.ok(seen(p).includes(`${n} ${names[i]}`), `phase ${n} is ${names[i]}`);
+    assert.equal((p.split("</section>")[0].match(/<li[\s>]/g) || []).length, 4, `phase ${n} has four parts`);
+    assert.ok(html.includes(`href="#phase-${n}"`), `the index lists phase ${n}`);
+  });
+  const t = seen(html.slice(html.indexOf("<main"), html.indexOf("</main>")));
+  assert.ok(t.includes("None live yet"), "the page says nothing on it is live");
+  assert.ok(!/\b(live now|is live|now live|shipped|launched)\b/i.test(t), "no phase is marked live");
+  assert.ok(!/\b(20\d\d|Q[1-4]|january|february|march|april|june|july|august|september|october|november|december|weeks?|months? from)\b/i.test(t), "no dates and no timelines");
+  assert.ok(!/\d\s?%|real money/i.test(t), "no percentage");
+  // in the menu on every page (its wide and its full list) and in the footer
+  const home = (await get("/")).html;
+  assert.equal((home.match(/href="\/roadmap"/g) || []).length, 4, "the roadmap is in the header, both menus and the footer");
 });
 
 test("the share card is 1200 x 630 and every page points at it", async () => {
@@ -287,7 +310,7 @@ test("on a phone no page is wider than the screen, nothing logs an error, and th
       const m = JSON.parse(await evaluate(page, `(() => { const m = document.getElementById('menu'); const r = m.getBoundingClientRect(); return JSON.stringify({ hidden: m.hidden, links: [...m.querySelectorAll('a')].filter((a) => a.offsetParent).length, w: r.width, top: r.top, expanded: document.querySelector('.menu-b').getAttribute('aria-expanded') }); })()`));
       assert.equal(m.hidden, false, `${p}: the menu opens`);
       assert.equal(m.expanded, "true");
-      assert.equal(m.links, 19, `${p}: the menu lists every page`);
+      assert.equal(m.links, 20, `${p}: the menu lists every page`);
       assert.equal(m.w, 390, `${p}: the menu spans the screen`);
     }
     await page.done();
@@ -604,7 +627,7 @@ test("liquidity is an action in the menu, beside Lock, Earn and Caps, and the ho
   const html = await fresh("/");
   const header = html.slice(html.indexOf("<header"), html.indexOf("</header>"));
   const nav = [...header.slice(header.indexOf('class="nav"')).matchAll(/<a [^>]*href="(\/[a-z]*)"/g)].map((m) => m[1]).slice(0, 9);
-  assert.deepEqual(nav, ["/token", "/markets", "/loan", "/lock", "/earn", "/caps", "/liquidity", "/curve", "/practice"]);
+  assert.deepEqual(nav, ["/token", "/markets", "/loan", "/lock", "/earn", "/caps", "/liquidity", "/practice", "/roadmap"]);
   const group = (title) => { const at = html.indexOf(`>${title}</span>`); return html.slice(at, html.indexOf("</ul>", at)); };
   assert.ok(group("Fix a rate").includes('href="/liquidity"'), "liquidity sits with the actions");
   assert.ok(!group("Read the market").includes('href="/liquidity"'), "liquidity is not under Read the market");
