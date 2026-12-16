@@ -5,7 +5,7 @@ import { ENGINE_URL } from "@/lib/data";
 const ID = "0x[0-9a-fA-F]{64}";
 const ADDR = "0x[0-9a-fA-F]{40}";
 const ALLOWED = new RegExp(
-  `^(board|markets|markets/${ID}|markets/${ID}/history|curve|curve/history|pools|lookback|quote/(lock|earn|cap)|wallet/${ADDR}/(loans|positions)|positions/\\d{1,12}|caps/\\d{1,12}|vaults|vaults/${ADDR}|vaults/${ADDR}/history|burns|contracts|health|uptime|keepers|stats/(practice|rates|downloads)|stream)$`,
+  `^(board|markets|markets/${ID}|markets/${ID}/history|curve|curve/history|pools|lookback|quote/(lock|earn|cap|split)|wallet/${ADDR}/(loans|positions|series)|series|series/${ADDR}|positions/\\d{1,12}|caps/\\d{1,12}|vaults|vaults/${ADDR}|vaults/${ADDR}/history|burns|contracts|health|uptime|keepers|stats/(practice|rates|downloads)|stream)$`,
 );
 
 export const dynamic = "force-dynamic";

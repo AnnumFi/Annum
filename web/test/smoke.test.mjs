@@ -7,7 +7,7 @@ import { spawn, execFileSync } from "node:child_process";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { toFunctionSelector } from "viem";
-import { startStub, live, pooled, practice, MARKET, MARKET_2, UNKNOWN_MARKET, NVDA, SPY, SWAPS } from "./stub-engine.mjs";
+import { startStub, live, pooled, practice, MARKET, MARKET_2, UNKNOWN_MARKET, NVDA, SPY, SWAPS, SERIES_1 } from "./stub-engine.mjs";
 import { launch, open, evaluate, hasChrome } from "./cdp.mjs";
 
 const WEB = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -62,7 +62,7 @@ const seen = (html) => html.replace(/<!-- -->/g, "").replace(/<script[\s\S]*?<\/
 // the long dash and the en dash, by their code points
 const LONG_DASH = new RegExp("[" + String.fromCharCode(0x2014, 0x2013) + "]");
 
-const PAGES = ["/", "/markets", `/markets/${MARKET}`, "/loan", "/lock", "/earn", "/caps", "/curve", "/orders", "/portfolio", "/liquidity", "/token", "/status", "/stats", "/contracts", "/roadmap", "/practice", "/legal/terms", "/legal/privacy", "/legal/risk", "/docs/sdk", "/docs/mcp", "/docs/api"];
+const PAGES = ["/", "/markets", `/markets/${MARKET}`, "/loan", "/lock", "/earn", "/split", "/caps", "/curve", "/orders", "/portfolio", "/liquidity", "/token", "/status", "/stats", "/contracts", "/roadmap", "/practice", "/legal/terms", "/legal/privacy", "/legal/risk", "/docs/sdk", "/docs/mcp", "/docs/api"];
 const HOSTILE = ["/nope", "/markets/0x123", "/markets/" + "zz".repeat(33), `/markets/${UNKNOWN_MARKET}`, `/markets/${MARKET.toUpperCase()}`, `/markets/${MARKET}/extra`, "/legal/nope", "/.env", "/markets/%00", "/lock/..%2f..%2fetc%2fpasswd", "/api/engine/state", "/api/engine/wallet/0x123/loans", "/api/engine/markets/0x123", "/api/engine/..%2f..%2fetc%2fpasswd", "/api/engine/board/extra", "/wp-admin", "/admin"];
 
 test("every page answers 200 with its own title", async () => {
@@ -150,7 +150,7 @@ test("the chrome is the same on every page: wordmark, section nav, GitHub and X,
     const header = html.slice(html.indexOf("<header"), html.indexOf("</header>"));
     assert.match(header, /class="brand"[^>]*href="\/"/, `${p}: the wordmark links home`);
     assert.ok(header.indexOf('class="brand"') < header.indexOf('class="nav"'), `${p}: the wordmark comes first`);
-    for (const href of ["/markets", "/loan", "/lock", "/earn", "/caps", "/liquidity", "/practice", "/roadmap", "/stats"]) assert.ok(header.includes(`href="${href}"`), `${p}: the nav lacks ${href}`);
+    for (const href of ["/markets", "/loan", "/lock", "/earn", "/split", "/caps", "/liquidity", "/practice", "/roadmap", "/stats"]) assert.ok(header.includes(`href="${href}"`), `${p}: the nav lacks ${href}`);
     assert.match(header, /<a class="ic" href="https:\/\/github\.com\/AnnumFi\/Annum"[^>]*aria-label="GitHub"/, `${p}: GitHub icon`);
     assert.match(header, /<a class="ic" href="https:\/\/x\.com\/AnnumFi"[^>]*aria-label="X"/, `${p}: X icon`);
     assert.match(header, /class="buy" href="\/lock"[^>]*>Launch app</, `${p}: Launch app`);
@@ -165,7 +165,7 @@ test("the chrome is the same on every page: wordmark, section nav, GitHub and X,
   for (const href of ["/orders", "/portfolio", "/token", "/status", "/stats", "/contracts", "/roadmap", "/legal/risk", "/legal/terms", "/legal/privacy"]) assert.ok(menu.includes(`href="${href}"`), `the menu and footer lack ${href}`);
 });
 
-test("the roadmap answers 200 and lists ten phases of four parts, none of them marked live", async () => {
+test("the roadmap answers 200 and lists ten phases of four parts, the first marked built, none live, and no dates", async () => {
   const { status, html } = await get("/roadmap");
   assert.equal(status, 200);
   const phases = html.split('<section class="rm-ph"').slice(1);
@@ -177,15 +177,79 @@ test("the roadmap answers 200 and lists ten phases of four parts, none of them m
     assert.ok(seen(p).includes(`${n} ${names[i]}`), `phase ${n} is ${names[i]}`);
     assert.equal((p.split("</section>")[0].match(/<li[\s>]/g) || []).length, 4, `phase ${n} has four parts`);
     assert.ok(html.includes(`href="#phase-${n}"`), `the index lists phase ${n}`);
+    const state = p.match(/data-state="([a-z]+)"/)?.[1];
+    assert.equal(state, i === 0 ? "built" : "planned", `phase ${n} is ${i === 0 ? "built" : "planned"}`);
   });
+  // phase one: its marker in the index and on its chapter, and a way to see it
+  assert.equal((html.match(/class="rm-st" data-state="built"/g) || []).length, 2, "phase one is marked built in the index and on its chapter");
+  assert.ok(!html.includes('data-state="live"'), "no phase is marked live");
+  assert.ok(phases[0].includes('href="/split"'), "phase one links what was built");
   const t = seen(html.slice(html.indexOf("<main"), html.indexOf("</main>")));
-  assert.ok(t.includes("None live yet"), "the page says nothing on it is live");
+  assert.ok(t.includes("Ten phases · One built"), "the page says one phase is built");
   assert.ok(!/\b(live now|is live|now live|shipped|launched)\b/i.test(t), "no phase is marked live");
   assert.ok(!/\b(20\d\d|Q[1-4]|january|february|march|april|june|july|august|september|october|november|december|weeks?|months? from)\b/i.test(t), "no dates and no timelines");
   assert.ok(!/\d\s?%|real money/i.test(t), "no percentage");
   // in the menu on every page (its wide and its full list) and in the footer
   const home = (await get("/")).html;
   assert.equal((home.match(/href="\/roadmap"/g) || []).length, 4, "the roadmap is in the header, both menus and the footer");
+});
+
+test("Principal and Yield before deployment: the split is closed with a plain reason, the dates the rule sets are listed, and the copy has no colons", async () => {
+  const { status, html } = await get("/split");
+  assert.equal(status, 200);
+  const main = html.slice(html.indexOf("<main"), html.indexOf("</main>"));
+  const t = seen(main);
+  for (const w of ["One deposit, two halves.", "Every series", "Principal is the deposit, fixed.", "Yield is the interest, floating.", "Recombine any time.", "The dates are a rule.", "Opens when the contracts are live", "Your Principal and Yield"]) assert.ok(t.includes(w), `/split lacks "${w}"`);
+  const b = main.match(/<button[^>]*>Split into Principal and Yield<\/button>/)?.[0] ?? "";
+  assert.ok(b.includes("disabled"), "the split is disabled before the contracts are live");
+  const dates = [...main.matchAll(/<li><small>(monthly|quarterly)<\/small>/g)].map((m) => m[1]);
+  assert.ok(dates.length >= 5 && dates.length <= 7, `the schedule lists ${dates.length} dates`);
+  assert.equal(dates.filter((d) => d === "quarterly").length, 4, "four quarter-ends");
+  assert.ok(!/[^0-9]:[^0-9/]/.test(t.replace(/https?:\/\/\S+/g, "")), `no colons in the copy: ${t.match(/.{30}[^0-9]:[^0-9/].{30}/)?.[0]}`);
+  assert.ok(!/market price/i.test(t.replace(/not a market price|There is no market for these tokens/gi, "")), "the implied rate is never called a market price");
+  // the homepage, the portfolio and the menu point here
+  const home = (await get("/")).html;
+  assert.ok(seen(home).includes("Or split it in two.") && home.includes('href="/split"'), "the homepage mentions the split");
+  assert.ok(seen((await get("/portfolio")).html).includes("Principal and Yield"), "the portfolio has a place for Principal and Yield");
+  for (const p of ["/docs/sdk", "/docs/mcp", "/docs/api"]) assert.ok(/prepareSplit|prepare_split|\/api\/series/.test(seen((await get(p)).html)), `${p} documents Principal and Yield`);
+});
+
+test("Principal and Yield, live: series with their implied rates, a split sent as approve then split, and a wallet's holdings with claim, recombine and redeem", { skip: !hasChrome() && "Chrome is not installed" }, async () => {
+  live.on = true;
+  const forget = "try{localStorage.removeItem('annum-wallet')}catch(e){};";
+  try {
+    const html = await (await fetch(SITE + "/split")).text();
+    const t = seen(html);
+    assert.ok(t.includes("3.84%") && t.includes("3.86%"), "each open series shows its implied rate");
+    assert.ok(t.includes("Morpho's 6 hour average, no pool has a price yet"), "and where it comes from");
+    assert.equal((html.match(/<tr><td class="nm">TESTA \/ USDG<small>Ends/g) || []).length, 2, "two open series listed, the matured one left out");
+    const opened = await open(chrome, SITE + "/split", { scale: 1, before: forget + FAKE_CHAIN + fakeWallet(false) });
+    const page = { ...opened, done: async () => { await evaluate(opened, forget).catch(() => {}); await opened.done(); } };
+    await evaluate(page, `document.querySelector('[data-wallet="connect"]').click()`);
+    await wait(500);
+    await evaluate(page, `document.querySelector('[data-wallet-choice="injected"]').click()`);
+    await until(page, `/3\.84%/.test(document.querySelector('.quote').innerText) && /PT/.test(document.querySelector('.quote').innerText)`);
+    const q = (await text(page, ".quote")).replace(/\s+/g, " ");
+    for (const w of ["Implied fixed rate 3.84%", "Principal you get", "Yield you get", "Principal is worth today", "about 34.88 USDG"]) assert.ok(q.includes(w), `the quote lacks "${w}": ${q}`);
+    await until(page, `[...document.querySelectorAll('.act button')].some((b) => b.textContent === 'Split into Principal and Yield' && !b.disabled)`);
+    await evaluate(page, clickText(".act button", "Split into Principal and Yield"));
+    await until(page, `/Done\\./.test(document.querySelector('.desk .act').innerText)`, 30_000);
+    const sent = JSON.parse(await evaluate(page, `JSON.stringify(window.__sent)`));
+    assert.deepEqual(sent.map((c) => c.to.toLowerCase()), [USDG_TOKEN, SERIES_1], "approve USDG for the series, then split");
+    assert.equal(sent[0].data.slice(0, 10), SEL.approve);
+    assert.equal(sent[0].data.slice(10, 74), SERIES_1.slice(2).padStart(64, "0"), "the approval is for the series itself");
+    assert.equal(sent[1].data.slice(0, 10), sel("split(uint256,address)"));
+    assert.equal(BigInt("0x" + sent[1].data.slice(10, 74)), 10_000_000_000n, "the 10,000 USDG typed");
+    assert.ok(sent.every((c) => c.from === WALLET && c.gas === "0xad994"), "every call with gas room");
+    // the wallet's holdings, with what it can do about each
+    await until(page, `!!document.querySelector('#series-holdings')`);
+    const rows = await evaluate(page, `document.querySelector('#series-holdings').textContent`);
+    for (const w of ["Claim interest", "Recombine", "Redeem", "1.2346", "Matured"]) assert.ok(rows.includes(w), `the holdings lack "${w}"`);
+    assert.deepEqual(page.logs, []);
+    await page.done();
+  } finally {
+    live.on = false;
+  }
 });
 
 test("the stats page leads with the rate feeds and downloads, counts practice trades honestly, and never shows an empty pool", async () => {
@@ -311,7 +375,7 @@ test("every term picker and every list of terms has 7, 30, 90 and 180 days, and 
 });
 
 test("before deployment contract buttons are disabled with a plain reason, and empty lists say why", async () => {
-  for (const [p, label] of [["/lock", "Lock this rate"], ["/earn", "Deposit at a fixed rate"], ["/caps", "Buy this cap"], ["/orders", "Place the order"], ["/liquidity", "Deposit into the vault"], ["/token", "Buy on Pons"]]) {
+  for (const [p, label] of [["/lock", "Lock this rate"], ["/earn", "Deposit at a fixed rate"], ["/split", "Split into Principal and Yield"], ["/caps", "Buy this cap"], ["/orders", "Place the order"], ["/liquidity", "Deposit into the vault"], ["/token", "Buy on Pons"]]) {
     const { html } = await get(p);
     const b = html.match(new RegExp(`<button[^>]*>${label}</button>`))?.[0] ?? "";
     assert.ok(b.includes("disabled"), `${p}: "${label}" is not disabled`);
@@ -364,7 +428,7 @@ test("on a phone no page is wider than the screen, nothing logs an error, and th
       const m = JSON.parse(await evaluate(page, `(() => { const m = document.getElementById('menu'); const r = m.getBoundingClientRect(); return JSON.stringify({ hidden: m.hidden, links: [...m.querySelectorAll('a')].filter((a) => a.offsetParent).length, w: r.width, top: r.top, expanded: document.querySelector('.menu-b').getAttribute('aria-expanded') }); })()`));
       assert.equal(m.hidden, false, `${p}: the menu opens`);
       assert.equal(m.expanded, "true");
-      assert.equal(m.links, 21, `${p}: the menu lists every page`);
+      assert.equal(m.links, 22, `${p}: the menu lists every page`);
       assert.equal(m.w, 390, `${p}: the menu spans the screen`);
     }
     await page.done();
@@ -689,8 +753,8 @@ test("liquidity is an action in the menu, beside Lock, Earn and Caps, and the ho
   const fresh = async (p) => (await fetch(SITE + p)).text();
   const html = await fresh("/");
   const header = html.slice(html.indexOf("<header"), html.indexOf("</header>"));
-  const nav = [...header.slice(header.indexOf('class="nav"')).matchAll(/<a [^>]*href="(\/[a-z]*)"/g)].map((m) => m[1]).slice(0, 10);
-  assert.deepEqual(nav, ["/token", "/markets", "/loan", "/lock", "/earn", "/caps", "/liquidity", "/practice", "/roadmap", "/stats"]);
+  const nav = [...header.slice(header.indexOf('class="nav"')).matchAll(/<a [^>]*href="(\/[a-z]*)"/g)].map((m) => m[1]).slice(0, 11);
+  assert.deepEqual(nav, ["/token", "/markets", "/loan", "/lock", "/earn", "/split", "/caps", "/liquidity", "/practice", "/roadmap", "/stats"]);
   const group = (title) => { const at = html.indexOf(`>${title}</span>`); return html.slice(at, html.indexOf("</ul>", at)); };
   assert.ok(group("Fix a rate").includes('href="/liquidity"'), "liquidity sits with the actions");
   assert.ok(!group("Read the market").includes('href="/liquidity"'), "liquidity is not under Read the market");
@@ -749,13 +813,13 @@ test("a desk whose market has no liquidity says rates open with liquidity and le
   }
 });
 
-test("the header fits with its ten links on a wide screen", { skip: !hasChrome() && "Chrome is not installed" }, async () => {
+test("the header fits with its eleven links on a wide screen", { skip: !hasChrome() && "Chrome is not installed" }, async () => {
   for (const width of [1181, 1280, 1440]) {
     const page = await open(chrome, SITE + "/loan", { scale: 1, before: FAKE_CHAIN });
     await page.send("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: false });
     await wait(400);
     const m = JSON.parse(await evaluate(page, `(() => { const hd = document.getElementById('hd'); const nav = hd.querySelector('.nav'); const tops = [...nav.querySelectorAll('a')].map((a) => Math.round(a.getBoundingClientRect().top)); const brand = hd.querySelector('.brand').getBoundingClientRect(); return JSON.stringify({ page: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth, links: tops.length, rows: new Set(tops).size, gap: Math.round(nav.getBoundingClientRect().left - brand.right), right: Math.round(hd.querySelector('.buy').getBoundingClientRect().right) }); })()`));
-    assert.equal(m.links, 10);
+    assert.equal(m.links, 11);
     assert.equal(m.rows, 1, `${width}: the nav wraps`);
     assert.ok(m.page <= m.cw, `${width}: the page is wider than the screen`);
     assert.ok(m.gap >= 24, `${width}: the nav runs into the wordmark (${m.gap}px)`);

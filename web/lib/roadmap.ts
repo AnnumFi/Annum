@@ -1,10 +1,17 @@
-// The roadmap, as the roadmap page prints it: ten phases of four parts each. Nothing here is live.
-export type Phase = { name: string; about: string; parts: readonly [string, string, string, string] };
+// The roadmap, as the roadmap page prints it: ten phases of four parts each. A phase carries a state once it has one:
+// "built" when its contracts, engine, SDK and site are in the repository with their tests, "live" once its contracts
+// are deployed on Robinhood Chain. `href` is where it can be used. No state carries a date.
+export type PhaseState = "built" | "live";
+export type Phase = { name: string; about: string; parts: readonly [string, string, string, string]; state?: PhaseState; href?: string };
+
+export const STATE_LABEL: Record<PhaseState, string> = { built: "Built", live: "Live" };
 
 export const PHASES: readonly Phase[] = [
   {
     name: "Principal and Yield",
     about: "Tokens",
+    state: "built",
+    href: "/split",
     parts: [
       "Split any Morpho USDG deposit into a Principal token, fixed and redeemed in full at maturity, and a Yield token that collects all the floating interest",
       "Maturity series every month and every quarter",
@@ -108,3 +115,13 @@ const ORDINAL = ["one", "two", "three", "four", "five", "six", "seven", "eight",
 export const phaseNo = (i: number) => String(i + 1).padStart(2, "0");
 export const phaseId = (i: number) => `phase-${phaseNo(i)}`;
 export const phaseWord = (i: number) => ORDINAL[i] ?? String(i + 1);
+
+/** How many phases are in each state, for the page's head: "One built", "Two live, one built", "None built yet". */
+export function stateLine(phases: readonly Phase[] = PHASES): string {
+  const live = phases.filter((p) => p.state === "live").length;
+  const built = phases.filter((p) => p.state === "built").length;
+  const word = (n: number) => { const w = phaseWord(n - 1); return w.charAt(0).toUpperCase() + w.slice(1); };
+  if (!live && !built) return "None built yet";
+  const parts = [live ? `${word(live)} live` : "", built ? `${live ? phaseWord(built - 1) : word(built)} built` : ""].filter(Boolean);
+  return parts.join(", ");
+}

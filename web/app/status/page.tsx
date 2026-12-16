@@ -13,6 +13,7 @@ const KEEPER: Record<string, string> = {
   stop: "Closes swaps that reached their loss limit",
   orders: "Runs limit orders once their rate is reached",
   vaults: "Restores a vault's split between pools",
+  series: "Opens each Principal and Yield series as it comes due, and fixes it at maturity",
   burn: "Fills the burn pot and calls the burn",
 };
 

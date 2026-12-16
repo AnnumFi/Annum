@@ -326,6 +326,8 @@ export interface ContractsView {
     lens: string | null;
     splitter: string | null;
     burnPot: string | null;
+    seriesFactory?: string | null;
+    impliedRate?: string | null;
     vaults: string[];
     feeds: string[];
   };
@@ -335,7 +337,7 @@ export interface ContractsView {
 export const EMPTY_CONTRACTS: ContractsView = {
   chainId: 4663,
   deployed: false,
-  contracts: { timelock: null, rates: null, margin: null, pools: null, swaps: null, caps: null, orders: null, lens: null, splitter: null, burnPot: null, vaults: [], feeds: [] },
+  contracts: { timelock: null, rates: null, margin: null, pools: null, swaps: null, caps: null, orders: null, lens: null, splitter: null, burnPot: null, seriesFactory: null, impliedRate: null, vaults: [], feeds: [] },
   startBlock: "0",
 };
 
@@ -393,3 +395,7 @@ export interface StatsPractice {
   hourly: { ts: number; trades: number }[];
   daily: { ts: number; trades: number }[];
 }
+
+// ---------- Principal and Yield (/api/series, /api/quote/split, /api/wallet/:address/series) ----------
+
+export type { SeriesList, SeriesView, SeriesHolding, SplitQuote } from "annum-sdk";

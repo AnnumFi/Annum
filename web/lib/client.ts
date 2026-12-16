@@ -11,9 +11,13 @@ export async function engine<T>(path: string): Promise<T> {
 }
 
 let sdk: Annum | null = null;
+/** The node the SDK reads allowances and loans from in the browser: Robinhood Chain's public node, or the local fork a
+ *  local setup names at build time (NEXT_PUBLIC_RPC_URL). */
+const RPC_URL = process.env.NEXT_PUBLIC_RPC_URL || undefined;
+
 /** The SDK on the site's proxy. It only reads and prepares; the visitor's wallet signs and sends. */
 export function annum(): Annum {
-  if (!sdk) sdk = new Annum({ engineUrl: window.location.origin + "/api/engine" });
+  if (!sdk) sdk = new Annum({ engineUrl: window.location.origin + "/api/engine", rpcUrl: RPC_URL });
   return sdk;
 }
 

@@ -2,7 +2,7 @@
 // shows an empty state that says why.
 import { cache } from "react";
 import { connection } from "next/server";
-import { EMPTY_BOARD, EMPTY_CONTRACTS, type Board, type Burns, type ContractsView, type Curve, type Health, type History, type Keeper, type KeeperWallet, type Lookback, type MarketList, type MarketView, type Pools, type StatsDownloads, type StatsPractice, type StatsRates, type Uptime, type Vaults } from "./types";
+import { EMPTY_BOARD, EMPTY_CONTRACTS, type SeriesList, type Board, type Burns, type ContractsView, type Curve, type Health, type History, type Keeper, type KeeperWallet, type Lookback, type MarketList, type MarketView, type Pools, type StatsDownloads, type StatsPractice, type StatsRates, type Uptime, type Vaults } from "./types";
 
 export const ENGINE_URL = (process.env.ENGINE_URL || "http://127.0.0.1:8788").replace(/\/$/, "");
 const TIMEOUT_MS = 12_000;
@@ -46,6 +46,11 @@ export const getBurns = cache(() => engineGet<Burns>("/api/burns", { deployed: f
 export const getHealth = cache(() => engineGet<Health | null>("/api/health", null));
 export const getUptime = cache(() => engineGet<Uptime | null>("/api/uptime?hours=24", null));
 export const getKeepers = cache(() => engineGet<{ keepers: Keeper[]; wallets?: KeeperWallet[] }>("/api/keepers", { keepers: [], wallets: [] }));
+
+export const getSeries = cache(async (): Promise<SeriesList> => {
+  const s = await engineGet<SeriesList>("/api/series", { deployed: false, at: null, factory: null, implied: null, schedule: [], series: [] });
+  return { ...s, schedule: Array.isArray(s.schedule) ? s.schedule : [], series: Array.isArray(s.series) ? s.series : [] };
+});
 
 export const getStatsRates = cache(() => engineGet<StatsRates | null>("/api/stats/rates", null));
 export const getStatsDownloads = cache(() => engineGet<StatsDownloads>("/api/stats/downloads", { at: null, through: null, packages: [] }));

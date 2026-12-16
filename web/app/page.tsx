@@ -146,6 +146,14 @@ export default async function Home() {
                 <Boundary label="The ledger"><EarnLedger now={now} /></Boundary>
               </div>
             </div>
+
+            <div className="try rv" id="split">
+              <div>
+                <h3>Or split it in two.</h3>
+                <p>The same deposit can become two tokens. Principal is one USDG at the end of the month or the quarter you pick. Yield collects every unit of Morpho&apos;s floating interest until then, claimable any day. Keep both, or keep the half you want, and put them back together whenever you like.</p>
+              </div>
+              <div className="ctas"><Link className="cta pri" href="/split">Split a deposit <i>&rarr;</i></Link></div>
+            </div>
           </section>
         </div>
       </div>

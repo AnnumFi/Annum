@@ -8,6 +8,7 @@ import { ConnectButton, useWallet } from "@/components/Wallet";
 import { annum, engine, slip, useEngine } from "@/lib/client";
 import { dateShort, marketName, pct, shortAddr, usdg } from "@/lib/format";
 import type { Loans, Position, WalletPositions } from "@/lib/types";
+import { SeriesHoldings } from "./SeriesHoldings";
 
 const ENDED = ["Closed", "Settled", "Stopped at the loss limit", "Liquidated"];
 const kindOf = (p: Position) => (p.kind === "cap" ? "Rate cap" : p.earn ? "Fixed deposit" : p.pay_fixed ? "Lock" : "Receives fixed");
@@ -107,6 +108,11 @@ export function PortfolioView() {
             {pos.data ? <p>Every lock, fixed deposit and cap is a token the wallet holds. The engine lists them from the contracts&apos; own events, newest first.</p> : null}
           </Empty>
         )}
+      </section>
+
+      <section className="sec" id="principal-and-yield">
+        <SecHead title="Principal and Yield" side="Split deposits" />
+        <SeriesHoldings address={address} own={own} />
       </section>
     </>
   );

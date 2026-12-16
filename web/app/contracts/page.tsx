@@ -6,13 +6,15 @@ import { EXPLORER, FEED_USDG_USD, MARGIN_TOKENS, MORPHO, USDG } from "annum-sdk"
 
 export const metadata = { title: "Contracts", description: "Every contract Annum runs on Robinhood Chain and every outside contract it reads: Morpho, USDG, the stock tokens taken as margin and their price feeds." };
 
-const ANNUM: [key: "timelock" | "rates" | "pools" | "swaps" | "caps" | "orders" | "margin" | "lens" | "splitter" | "burnPot", name: string, does: string][] = [
+const ANNUM: [key: "timelock" | "rates" | "pools" | "swaps" | "caps" | "orders" | "margin" | "lens" | "splitter" | "burnPot" | "seriesFactory" | "impliedRate", name: string, does: string][] = [
   ["rates", "RateOracle", "Reads Morpho's borrow and supply rate for each listed market, keeps the 6 hour average and holds the circuit breaker."],
   ["pools", "RatePools", "The other side of every swap and cap, and the price of each term."],
   ["swaps", "AnnumSwaps", "Locks, fixed deposits and swaps. Each one is a token its holder owns."],
   ["caps", "AnnumCaps", "Rate caps, each fully backed by the pool from the day it is sold."],
   ["orders", "AnnumOrders", "Limit orders. No owner and no settings."],
   ["margin", "MarginAssets", "Values stock tokens posted as margin on their Chainlink feeds, with a haircut."],
+  ["seriesFactory", "AnnumSeriesFactory", "Creates each Principal and Yield series on the dates the rule sets, and lists them all."],
+  ["impliedRate", "AnnumImpliedRate", "The implied fixed rate of every series, read from the supply pools. No owner."],
   ["lens", "AnnumLens", "Read only: a wallet's loans and the quotes this site shows. No owner."],
   ["timelock", "AnnumTimelock", "Owns every contract that has an owner. Every rule change waits at least 48 hours."],
   ["splitter", "AnnumSplitter", "Passes ETH on to the burn pot, with settings fixed at deployment."],

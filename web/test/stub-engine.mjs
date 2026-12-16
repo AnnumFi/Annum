@@ -81,6 +81,25 @@ const POOLS = [7, 30, 90, 180].flatMap((d) => [0, 1].map((side) => ({ id: "0x" +
  *  the second market's pool has no liquidity. Off, nothing is deployed, as before a launch. */
 export const live = { on: false };
 
+/** Principal and Yield: `live.on` (or `series.on` alone) gives the first market two open series and one matured,
+ *  and a wallet that holds some of each; off, no series exists yet. */
+export const series = { on: false };
+export const SERIES_1 = "0x" + "5e".repeat(20);
+export const SERIES_2 = "0x" + "5f".repeat(20);
+const SERIES_OLD = "0x" + "5d".repeat(20);
+const monthEnd = (k) => { const d = new Date(NOW * 1000); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + k, 1) / 1000; };
+const seriesRow = (address, maturity, matured, rate) => ({
+  address, market: MARKET, collateralSymbol: "TESTA", maturity, date: new Date((maturity - 1) * 1000).toUTCString().slice(5, 16).replace(/^0/, ""),
+  kind: new Date(maturity * 1000).getUTCMonth() % 3 === 0 ? "quarterly" : "monthly", principal: "0x" + address.slice(4) + "01", feed: "0x" + address.slice(4) + "02",
+  name: "Annum Yield, TESTA market", symbol: "YT-TESTA", matured, paused: false, principalSupply: "250000000000", yieldSupply: "250000000000", totalAssets: "251200000000", index: "1004800000000000000", maturityIndex: matured ? "1004800000000000000" : "0",
+  implied: { rate: matured ? null : pct(rate), source: matured ? "none" : "morpho average", ready: !matured }, principalPrice: matured ? "1000000" : "996512",
+});
+const SERIES = () => ({ deployed: true, at: NOW, factory: "0x" + "fa".repeat(20), implied: "0x" + "fb".repeat(20), schedule: [monthEnd(1), monthEnd(2), monthEnd(3)], series: [seriesRow(SERIES_OLD, monthEnd(0), true, 0), seriesRow(SERIES_1, monthEnd(1), false, 3.84), seriesRow(SERIES_2, monthEnd(3), false, 3.86)] });
+const HOLDINGS = (w) => ({ wallet: w, holdings: [
+  { series: SERIES_1, market: MARKET, maturity: monthEnd(1), date: "end of month", matured: false, principal: "1000000000", yield: "1000000000", claimable: "1234567", principalAssets: "999999999" },
+  { series: SERIES_OLD, market: MARKET, maturity: monthEnd(0), date: "end of month", matured: true, principal: "500000000", yield: "500000000", claimable: "0", principalAssets: "500100000" },
+] });
+
 /** The stats page's three reads. `practice.on` gives the practice counter some trades; off, it is a fresh counter at
  *  zero. Every practice event the site posts lands in `practice.events`, as the engine would receive it. */
 export const practice = { on: false, events: [] };
@@ -158,6 +177,14 @@ export function startStub(port = 0) {
       return;
     }
     if (p === "/api/stats/rates") return send(200, STATS_RATES);
+    if (p === "/api/series") return send(200, live.on || series.on ? SERIES() : { deployed: false, at: null, factory: null, implied: null, schedule: [], series: [] });
+    if (p === "/api/quote/split") {
+      const amount = q.get("amount") || "0";
+      if (!(live.on || series.on)) return send(200, { available: false, reason: "Principal and Yield are not deployed yet", series: q.get("series"), amount, maturity: 0, secondsLeft: 0 });
+      const minted = String(BigInt(amount) - 1n);
+      return send(200, { available: true, series: q.get("series"), amount, minted, maturity: monthEnd(1), secondsLeft: monthEnd(1) - NOW, impliedRate: pct(3.84), impliedSource: "morpho average", principalValue: String((BigInt(minted) * 996512n) / 1000000n), yieldValue: String(BigInt(minted) - (BigInt(minted) * 996512n) / 1000000n), expectedInterest: String((BigInt(minted) * 3488n) / 1000000n) });
+    }
+    if ((m = p.match(/^\/api\/wallet\/(0x[0-9a-fA-F]{40})\/series$/))) return send(200, live.on || series.on ? HOLDINGS(m[1].toLowerCase()) : { wallet: m[1].toLowerCase(), holdings: [] });
     if (p === "/api/stats/downloads") return send(200, STATS_DOWNLOADS);
     if (p === "/api/stats/practice") return send(200, statsPractice());
     if (p === "/api/board") return send(200, pooled.on ? { ...BOARD, rows: [POOLED_ROW, ...BOARD.rows] } : BOARD);

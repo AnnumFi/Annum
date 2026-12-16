@@ -7,7 +7,7 @@
 |  |  |
 | :-- | :-- |
 | **Markets** | Every live Morpho USDG market on Robinhood Chain, read from Morpho's own contracts |
-| **Instruments** | Rate locks, fixed-rate deposits, rate caps, limit orders, liquidity vaults |
+| **Instruments** | Rate locks, fixed-rate deposits, rate caps, limit orders, liquidity vaults, Principal and Yield |
 | **Terms** | 7, 30, 90 and 180 days, all quoted per annum |
 | **Settlement** | The growth of Morpho's share price on chain. No keeper, no outside price |
 | **Governance** | A 48 hour timelock, bounds written into every contract, a guardian that can only halt |
@@ -43,6 +43,11 @@ the term the position holds exactly the deposit plus the fixed interest, whichev
 
 **Rate caps.** Pay once, up front, and for the term never pay above your number. A cap pays out the average rate above
 the strike, up to 25 points above it, on the notional you choose. There is no margin and nothing to watch.
+
+**Principal and Yield.** Split a Morpho USDG deposit in two: Principal, one USDG a unit at the end of the month or
+quarter its series ends, and Yield, every unit of the floating interest until then, claimable any day. Recombine the
+two at any time, or redeem Principal at maturity in one step. A series exists for each of the next three month-ends and
+four quarter-ends, by rule, and each publishes an implied fixed rate on chain. Details in [docs/SERIES.md](docs/SERIES.md).
 
 Every swap and cap is an ERC-721 token, so a position can be held, moved or used by other contracts like anything else
 a wallet owns.
@@ -194,6 +199,9 @@ Solidity 0.8.26, Foundry, in [`contracts/src`](contracts/src). Every function an
 | `AnnumLens` | Read-only views for the site and the SDK |
 | `AnnumTimelock` | Owns every contract that has an owner; 48 hours at least |
 | `AnnumBurnPot` | Buys $ANNUM and burns it; no owner, no withdrawal |
+| `AnnumSeriesFactory` | Principal and Yield series on the dates the rule sets: the register, listing, the split pause |
+| `AnnumSeries` + `AnnumPrincipal` | One series: its Morpho deposit, the Yield token and the Principal token |
+| `AnnumImpliedRate` + `AnnumSeriesRateFeed` | Each series' implied fixed rate, and that rate as an AggregatorV3 feed |
 
 ## For builders
 
@@ -239,6 +247,7 @@ cd engine && npx tsx scripts/backfill.ts                 # the whole rate histor
 cd packages/sdk && npx vitest run
 cd packages/mcp && npx vitest run
 cd web && ENGINE_URL=http://127.0.0.1:8788 npm run dev   # the site on a local engine
+scripts/phase1-local.sh                                  # Principal and Yield on a local fork: anvil, deploy, engine, site
 ```
 
 | Path | |
@@ -248,7 +257,7 @@ cd web && ENGINE_URL=http://127.0.0.1:8788 npm run dev   # the site on a local e
 | [`packages/sdk`](packages/sdk) | `annum-sdk` |
 | [`packages/mcp`](packages/mcp) | `annum-mcp` |
 | [`web/`](web) | The site: Next.js, every page on the engine's routes, practice mode, legal and risk pages |
-| [`docs/`](docs) | Contracts, decisions, API, SDK, MCP, addresses, security review, token |
+| [`docs/`](docs) | Contracts, decisions, Principal and Yield, API, SDK, MCP, addresses, security review, token |
 
 ## Tests
 

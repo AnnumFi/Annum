@@ -22,3 +22,6 @@ engine/data/
 coverage/
 *.tsbuildinfo
 designs/
+
+# the local Principal and Yield setup (scripts/phase1-local.sh)
+.phase1-local/

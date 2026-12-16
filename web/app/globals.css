@@ -282,6 +282,11 @@ pre .k{font-weight:500}
 .ft .mono{color:var(--mute);margin-bottom:12px;display:block}
 
 /* ───────── Responsive ───────── */
+/* eleven section links: a little closer together until the screen is wide enough for the full spacing */
+@media (max-width:1380px){
+  .nav{gap:17px;margin-right:12px}
+  .nav a{letter-spacing:.08em}
+}
 @media (max-width:1180px){
   .nav{display:none}
   .part{grid-template-columns:150px minmax(0,1fr);gap:0 44px;padding:0 28px}
@@ -1069,6 +1074,11 @@ main .ch:not(#earn){content-visibility:auto;contain-intrinsic-size:auto 1400px}
 .rm-idx li a{display:flex;gap:12px;align-items:baseline;height:100%;padding:13px 0;border-bottom:1px solid var(--line);color:var(--mute);font-size:15px;line-height:1.3;transition:color .3s,padding-left .4s var(--ease)}
 .rm-idx li a .n{font-family:var(--mono);font-size:10.5px;letter-spacing:.1em;color:var(--faint);flex:none}
 .rm-idx li a:hover{color:var(--ink);padding-left:8px}
+.rm-st{font-family:var(--mono);font-size:9.5px;font-weight:400;letter-spacing:.14em;text-transform:uppercase;color:var(--ink);border:1px solid var(--ink);padding:2px 6px 1px;margin-left:auto;flex:none;align-self:center;line-height:1.3}
+.ch-top .rm-st{margin-left:12px}
+.rm-idx li a .rm-st{margin-left:auto}
+.rm-ph[data-state] .rm-n{color:var(--ink)}
+.rm-go{grid-column:2;margin-top:4px}
 .rm{margin-top:24px}
 .rm-ph{padding-top:96px;scroll-margin-top:calc(var(--hh) - 60px)}
 .rm-g{display:grid;grid-template-columns:minmax(0,.82fr) minmax(0,1.5fr);gap:0 72px;margin-top:34px}
@@ -1094,6 +1104,7 @@ main .ch:not(#earn){content-visibility:auto;contain-intrinsic-size:auto 1400px}
   .rm-t h2{margin-top:22px;max-width:none}
   .rm-l{grid-template-columns:1fr;margin-top:34px}
   .rm-l li{padding:14px 0 24px}
+  .rm-go{grid-column:1}
   .rm+.try{margin-top:76px}
 }
 
@@ -1144,4 +1155,26 @@ main .ch:not(#earn){content-visibility:auto;contain-intrinsic-size:auto 1400px}
   .st-two>div,.st-three>div{padding:24px 0 18px}
   .st-try{margin-top:40px}
   .st-ch .up-f{flex-direction:row}
+}
+
+/* Principal and Yield: the series table and a wallet's holdings, as cards on a phone */
+.acts{display:inline-flex;flex-wrap:wrap;justify-content:flex-end;gap:8px}
+.acts .act{margin-top:0}
+.acts .act-why{max-width:18em;margin-top:6px;text-align:right;white-space:normal}
+.sr-t td.sr-src{white-space:normal;font-family:var(--sans);font-size:13px;color:var(--mute);min-width:11em}
+.sr-sch{display:flex;flex-wrap:wrap;gap:10px 28px;margin-top:20px;font-family:var(--mono);font-size:12.5px}
+.sr-sch li{list-style:none;display:flex;flex-direction:column;gap:4px}
+.sr-sch li small{font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--mute)}
+@media (max-width:820px){
+  .sr-t,.sr-t tbody{display:block}
+  .sr-t thead{display:none}
+  .sr-t tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 12px;padding:20px 0 18px;border-bottom:1px solid var(--line)}
+  .sr-t td{border:0;padding:0;text-align:left;white-space:nowrap}
+  .sr-t td.nm{grid-column:1/-1}
+  .sr-t td[data-k]::before{content:attr(data-k);display:block;font-family:var(--mono);font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--mute);margin-bottom:5px}
+  .sr-t td.sr-a,.sr-t td.sr-src{grid-column:1/-1}
+  .sr-t td.sr-a:empty{display:none}
+  .sr-t .acts{justify-content:flex-start}
+  .sr-t .acts .act-why{text-align:left}
+  .sr-sch{gap:10px 20px}
 }
