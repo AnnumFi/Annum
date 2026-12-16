@@ -2,6 +2,7 @@
 # Shared steps for every deploy command in this folder.
 #   RPC_URL       the node (default: Robinhood Chain's public node)
 #   REHEARSAL_KEY a throwaway key, accepted only when RPC_URL is a local node (the anvil fork rehearsal)
+#   UNLOCKED=1    send from the --sender account unlocked by a local node (anvil's own accounts): no key at all
 # On the real chain the only prompt is forge's own hidden key prompt (--interactives 1).
 set -euo pipefail
 export PATH="$HOME/.foundry/bin:$PATH"
@@ -15,6 +16,9 @@ signer_args() {
   if [ -n "${KEY_FILE:-}" ]; then
     [ -r "$KEY_FILE" ] || { echo "KEY_FILE not readable"; exit 1; }
     echo "--private-key $(cat "$KEY_FILE")"
+  elif [ "${UNLOCKED:-}" = 1 ]; then
+    [ "$LOCAL" = 1 ] || { echo "UNLOCKED is only for a local fork"; exit 1; }
+    echo "--unlocked"
   elif [ -n "${REHEARSAL_KEY:-}" ]; then
     [ "$LOCAL" = 1 ] || { echo "REHEARSAL_KEY is only for a local fork"; exit 1; }
     echo "--private-key $REHEARSAL_KEY"
@@ -36,7 +40,7 @@ run_script() {
   echo "2/4  dry run (nothing is sent)"
   forge script "$script" --rpc-url "$RPC" --sender "$deployer" 2>&1 | grep -E "Estimated total gas|Estimated amount required|Error|error|revert|^  [A-Z_]+ 0x" || true
   if [ "$mode" != "--broadcast" ]; then echo "3/4  skipped: add --broadcast to send"; return 0; fi
-  echo "3/4  sending$([ -z "${REHEARSAL_KEY:-}${KEY_FILE:-}" ] && echo ': paste the deployer key at the prompt')"
+  echo "3/4  sending$([ -z "${REHEARSAL_KEY:-}${KEY_FILE:-}${UNLOCKED:-}" ] && echo ': paste the deployer key at the prompt')"
   # shellcheck disable=SC2046
   forge script "$script" --rpc-url "$RPC" --sender "$deployer" $(signer_args) --broadcast --slow 2>&1 | grep -E "^  [A-Z_]+ 0x|ONCHAIN EXECUTION COMPLETE|Error|error|revert" || true
 }

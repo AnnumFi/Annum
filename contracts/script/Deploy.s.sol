@@ -18,6 +18,33 @@ import {AnnumRateFeed} from "../src/AnnumRateFeed.sol";
 import {IMorpho} from "../src/interfaces/IMorpho.sol";
 import {IERC20Metadata} from "@openzeppelin/contracts/token/ERC20/extensions/IERC20Metadata.sol";
 
+/// @notice Short names for markets, shared by the deploy scripts: the collateral's symbol, with a number after it when
+///         two markets share one (or the market's place in the list when the symbol cannot be read).
+abstract contract MarketNames is Script {
+    /// @dev One name per market, in order.
+    function _names(bytes32[] memory markets) internal view returns (string[] memory names) {
+        names = new string[](markets.length);
+        for (uint256 i; i < markets.length; i++) {
+            string memory sym = vm.toString(i + 1);
+            address c = IMorpho(RH.MORPHO).idToMarketParams(markets[i]).collateralToken;
+            try IERC20Metadata(c).symbol() returns (string memory x) {
+                if (bytes(x).length > 0 && bytes(x).length <= 16) sym = x;
+            } catch {}
+            uint256 seen;
+            for (uint256 j; j < i; j++) if (keccak256(bytes(names[j])) == keccak256(bytes(sym)) || _startsWith(names[j], sym)) seen++;
+            names[i] = seen == 0 ? sym : string.concat(sym, "-", vm.toString(seen + 1));
+        }
+    }
+
+    function _startsWith(string memory a, string memory p) internal pure returns (bool) {
+        bytes memory x = bytes(a);
+        bytes memory y = bytes(p);
+        if (x.length <= y.length + 1 || x[y.length] != "-") return false;
+        for (uint256 k; k < y.length; k++) if (x[k] != y[k]) return false;
+        return true;
+    }
+}
+
 /// @notice Deploys every Annum contract from the deployer wallet (--sender), configures them while the deployer still
 ///         owns them, and hands every one to the timelock (its admin accepts with AcceptOwnership). Nothing is left with
 ///         the deployer. Every listed market gets pools for 7, 30, 90 and 180 days on both sides, a rate feed for each,
@@ -27,7 +54,7 @@ import {IERC20Metadata} from "@openzeppelin/contracts/token/ERC20/extensions/IER
 ///           GUARDIAN  the wallet that can halt at once
 ///           MARKETS   Morpho market ids to list, comma separated (default: the five largest USDG markets)
 ///           OUT       where the addresses are written (default broadcast/mainnet.env)
-contract Deploy is Script {
+contract Deploy is MarketNames {
     uint32[4] internal TERMS = [7 days, 30 days, 90 days, 180 days];
     /// @dev Each vault's starting weights per term, the same on the borrow and the supply side (basis points; 9,000 in
     ///      all with 1,000 idle). Longer terms need more liquidity for the same capacity, so they get more than an even
@@ -125,49 +152,33 @@ contract Deploy is Script {
         console2.log("SWAPS", address(o.swaps));
         console2.log("POOLS", address(o.pools));
     }
-
-    /// @dev A short name per market for its vault: the collateral's symbol, with a number after it when two markets
-    ///      share one (or the market's place in the list when the symbol cannot be read).
-    function _names(bytes32[] memory markets) internal view returns (string[] memory names) {
-        names = new string[](markets.length);
-        for (uint256 i; i < markets.length; i++) {
-            string memory sym = vm.toString(i + 1);
-            address c = IMorpho(RH.MORPHO).idToMarketParams(markets[i]).collateralToken;
-            try IERC20Metadata(c).symbol() returns (string memory x) {
-                if (bytes(x).length > 0 && bytes(x).length <= 16) sym = x;
-            } catch {}
-            uint256 seen;
-            for (uint256 j; j < i; j++) if (keccak256(bytes(names[j])) == keccak256(bytes(sym)) || _startsWith(names[j], sym)) seen++;
-            names[i] = seen == 0 ? sym : string.concat(sym, "-", vm.toString(seen + 1));
-        }
-    }
-
-    function _startsWith(string memory a, string memory p) internal pure returns (bool) {
-        bytes memory x = bytes(a);
-        bytes memory y = bytes(p);
-        if (x.length <= y.length + 1 || x[y.length] != "-") return false;
-        for (uint256 k; k < y.length; k++) if (x[k] != y[k]) return false;
-        return true;
-    }
 }
 
-/// @notice The timelock's admin takes ownership of every contract handed to it, every market's vault included. Env:
-///         the deploy's address file (ANNUM_TIMELOCK, ANNUM_RATES, ..., ANNUM_VAULTS comma separated).
+/// @notice The timelock's admin takes ownership of every contract handed to it, every market's vault included, and the
+///         series factory of phase one when the address file has one. Contracts the timelock already owns are left
+///         out, so this also runs after a later deploy hands over only its own contracts. Env: the deploy's address file
+///         (ANNUM_TIMELOCK, ANNUM_RATES, ..., ANNUM_VAULTS comma separated, ANNUM_SERIES_FACTORY when deployed).
 contract AcceptOwnership is Script {
     function run() external {
         AnnumTimelock tl = AnnumTimelock(payable(vm.envAddress("ANNUM_TIMELOCK")));
         address[] memory vaults = vm.envAddress("ANNUM_VAULTS", ",");
-        address[] memory owned = new address[](5 + vaults.length);
-        owned[0] = vm.envAddress("ANNUM_RATES");
-        owned[1] = vm.envAddress("ANNUM_MARGIN");
-        owned[2] = vm.envAddress("ANNUM_POOLS");
-        owned[3] = vm.envAddress("ANNUM_SWAPS");
-        owned[4] = vm.envAddress("ANNUM_CAPS");
-        for (uint256 i; i < vaults.length; i++) owned[5 + i] = vaults[i];
+        address[] memory all = new address[](6 + vaults.length);
+        all[0] = vm.envAddress("ANNUM_RATES");
+        all[1] = vm.envAddress("ANNUM_MARGIN");
+        all[2] = vm.envAddress("ANNUM_POOLS");
+        all[3] = vm.envAddress("ANNUM_SWAPS");
+        all[4] = vm.envAddress("ANNUM_CAPS");
+        all[5] = vm.envOr("ANNUM_SERIES_FACTORY", address(0));
+        for (uint256 i; i < vaults.length; i++) all[6 + i] = vaults[i];
+        uint256 n;
+        for (uint256 i; i < all.length; i++) if (all[i] != address(0) && AnnumAuth(all[i]).pendingOwner() == address(tl)) n++;
+        address[] memory owned = new address[](n);
+        n = 0;
+        for (uint256 i; i < all.length; i++) if (all[i] != address(0) && AnnumAuth(all[i]).pendingOwner() == address(tl)) owned[n++] = all[i];
         vm.startBroadcast(msg.sender);
         tl.acceptOwnershipOf(owned);
         vm.stopBroadcast();
-        for (uint256 i; i < owned.length; i++) require(AnnumAuth(owned[i]).owner() == address(tl), "not owned");
+        for (uint256 i; i < all.length; i++) require(all[i] == address(0) || AnnumAuth(all[i]).owner() == address(tl), "not owned");
         console2.log("OWNED_BY_TIMELOCK", address(tl));
     }
 }

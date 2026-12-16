@@ -207,6 +207,30 @@ Choices made while building Annum, and why. Newest at the bottom of each section
 - **Withdrawals come from idle USDG, then from each pool's free liquidity.** What backs open swaps and caps stays until
   they end; `maxWithdraw` says how much can leave right now, and the vault data API shows it.
 
+## Principal and Yield (phase one, 16 December 2026)
+
+- **The deposit is a direct Morpho supply position**, held by each series, like an earn position's. Annum's own vaults
+  earn pool results, not Morpho interest, and no MetaMorpho USDG vault is among the verified addresses (a curator would
+  add a trust and a fee). A series earns exactly its market's supply index, the index every swap settles on.
+- **Counted in shares, against the index.** Principal is a claim on `1e24 / I` shares a unit, Yield on the shares that
+  releases as the index grows (`y × (1/u − 1/I)`). The two telescope to the shares held, so the backing is exact up to
+  rounding, and every rounding favours the series. Settling interest on every change of a Yield balance means a
+  transfer carries only interest still to come.
+- **A high-water mark** keeps Morpho's one-unit repay rounding from paying interest twice; a real loss falls on the
+  deposit as it would in Morpho, and new splits stop until the index recovers.
+- **The maturity index on the line.** The node prunes state, so the index at the maturity second cannot be read later.
+  The first action at or after maturity fixes it, placed on the straight line between the last index seen and the
+  index then, so a late first action shares the extra time fairly; the keeper calls `checkpoint` within a minute.
+- **Interest after maturity goes to Principal**, whose shares stay in Morpho until redeemed. No treasury and no fee.
+- **Dates by rule**: the next three month-ends and the next four quarter-ends, at 00:00:00 UTC on the first day of the
+  following month. Anyone creates a scheduled series; the keeper does it first. Monthly and quarterly series that land
+  on the same date are one series.
+- **The implied rate is the supply pools' fixed rate for the time left**, on a line between the two terms around it,
+  the nearest pool when only one has a price, and Morpho's 6 hour average when none has. It is published per series as
+  an AggregatorV3 feed and is never called a market price: no market for the tokens exists before phase two.
+- **The series' code lives in a deployer** created by the factory, because the series (with its Principal token and
+  feed) does not fit inside the factory under the 24 KB limit. Still no proxy and no delegatecall.
+
 ## Safety
 
 - **The circuit breaker lives in RateOracle.status** and stops new risk (new swaps, caps, rolls, limit orders, liquidity

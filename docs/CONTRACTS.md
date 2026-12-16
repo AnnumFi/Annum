@@ -110,6 +110,41 @@ wallet's loan), `earnQuote(pool, amount)`, `lockOf(id)`.
 `queue(target, value, data, eta)`, `execute(...)`, `cancel(id)`, `queued(id)`, `delay()` (48 hours to 30 days),
 `admin()`, `acceptOwnershipOf(targets)`. Events: `Queued`, `Executed`, `Cancelled`, `DelaySet`, `AdminSet`.
 
+## Principal and Yield (phase one)
+
+The design, the accounting and the implied rate are in SERIES.md.
+
+**AnnumSeriesFactory** (timelock owned). `create(market, maturity)` (anyone, for a date in the schedule; deploys the
+series and its rate feed), `schedule()` (every maturity that may exist now, earliest first), `nextDue(market)`,
+`isScheduled(maturity)`, `isQuarterly(maturity)`, `seriesOf(market, maturity)`, `feedOf(series)`, `allSeries(i)`,
+`seriesList()`, `seriesCount()`, `markets(i)`, `marketCount()`, `isListed(market)`, `tagOf(market)`, `isPaused(market)`,
+`paused(market)`, `deployer()`, `implied()`. Timelock: `listMarket(market, tag)` (a market RateOracle lists; tag 1 to
+16 letters, digits or dashes), `delistMarket(market)`. Guardian: `setPaused(market, paused)` (market zero: every
+market; new splits only). Events: `SeriesCreated(series, market, maturity, quarterly, principal, feed, creator)`,
+`MarketListed`, `MarketDelisted`, `PausedSet`.
+
+**AnnumSeries** (no owner; the Yield token, ERC-20, 6 decimals, "YT-USDe-31JAN2027"). `split(assets, to)` returns the
+Principal and Yield minted (each); `recombine(amount, to)` (equal Principal and Yield, plus the caller's unclaimed
+interest, to USDG); `redeem(amount, to)` (from maturity, Principal to USDG); `claim(to)` (the caller's interest to
+USDG); `checkpoint()` (anyone; fixes the maturity index once maturity has come). Views: `principal()`, `market()`,
+`maturity()`, `params()`, `indexNow()`, `peakIndex()`, `maturityIndex()`, `totalShares()`, `totalOwedShares()`,
+`owedShares(a)`, `userIndex(a)`, `claimableShares(a)`, `reserveShares()`, `sharesToAssets(shares)`,
+`previewSplit(assets)`, `previewRecombine(amount)` (without interest), `previewRedeem(amount)`, `holding(a)` returns
+`{ principal, yield, claimableShares, claimableAssets, principalAssets }`, `summary()` returns `{ market, maturity,
+principal, yieldToken, matured, paused, principalSupply, yieldSupply, totalShares, totalAssets, reserveShares, index,
+maturityIndex, morphoIndex }`. Errors: `ZeroAmount`, `Expired` (split from maturity), `NotMatured`, `Paused`,
+`LossOutstanding(index, peak)`, `Reentered`. Events: `Split`, `Recombined`, `Redeemed`, `InterestClaimed`, `Matured`.
+
+**AnnumPrincipal** ("PT-USDe-31JAN2027", 6 decimals): a plain ERC-20; `series()`; `mint` and `burn` by its series only.
+
+**AnnumImpliedRate** (no owner). `rateOf(series)` and `rateFor(market, maturity)` return `(rate, source, ready)`;
+sources `NONE` 0, `POOLS` 1, `NEAREST_POOL` 2, `MORPHO_AVERAGE` 3. `valueOf(series, amount)` returns `(principalValue,
+yieldValue, rate, ready)`.
+
+**AnnumSeriesRateFeed** (no owner, one per series): `latestRoundData()`, `latestAnswer()`, `decimals()` (18),
+`description()`, `source()`, `series()`, `implied()`. Reverts `NotReady` while the rate is not ready or once the series
+has matured; `getRoundData` reverts `NoHistory`.
+
 ## Token: AnnumSplitter and AnnumBurnPot
 
 See TOKEN.md. Splitter: `sweep()`, `claim()`, `distribute()`, `claimToken()`, `retry()`, `undivided()`, totals.

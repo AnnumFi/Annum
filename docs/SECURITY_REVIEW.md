@@ -20,6 +20,9 @@ it, and the risks that remain by design.
 | `AnnumLens` | read-only views | none |
 | `AnnumTimelock` | owns everything above that has an owner; 48 hours minimum | its admin |
 | `AnnumSplitter`, `AnnumBurnPot` | the token's buyback and burn (see TOKEN.md) | none |
+| `AnnumSeriesFactory` (+ `AnnumSeriesDeployer`) | Principal and Yield series: the date rule, listing, the split pause | timelock |
+| `AnnumSeries`, `AnnumPrincipal` | one series: its Morpho deposit, the Yield token and the Principal token | none |
+| `AnnumImpliedRate`, `AnnumSeriesRateFeed` | a series' implied fixed rate and its AggregatorV3 feed | none |
 
 No contract is upgradeable. There is no proxy and no `delegatecall` to anything but the `SwapsExt` library, whose
 address is fixed when AnnumSwaps is deployed.
@@ -51,6 +54,14 @@ settled, liquidity in and out, Morpho's rate moving, stock prices moving, time p
 5. A pool never counts more than its swaps will pay it (its estimate plus every trader's result is at most zero).
 6. Every open cap's largest payout is reserved, and the caps contract holds what it credited.
 7. Every open swap has a holder and a non-zero loss limit.
+
+Principal and Yield (SERIES.md) are checked after every step of random sequences of splits, transfers of either half,
+recombines, claims, redeems, rate changes and time: the series holds at least the Morpho shares it counts, and those
+cover every unit of Principal at the index it counts with, every unit of interest settled and every unit still accruing;
+Principal and Yield supplies are equal before maturity; once everyone has left only rounding dust remains and nobody
+was paid more than went in plus Morpho's interest. Separate tests make the inflation attack (a tiny split, then
+donations of USDG and of Morpho shares), call back into the series from a token on every transfer, write off bad debt,
+and break the rate model.
 
 Fuzz tests check, among others: the two sides of a swap never pay out more than they take (rounding always favours the
 pool); the pool's view of open results mirrors the traders' to a few units; an earn position ends with exactly the
