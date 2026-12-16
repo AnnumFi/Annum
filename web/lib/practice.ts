@@ -17,6 +17,8 @@ export type Kind = "lock" | "earn" | "cap";
 
 export interface PracticePosition {
   id: number;
+  /** a random number for this position only, sent with its anonymous count so its end can be matched to its opening */
+  ref?: string;
   kind: Kind;
   market: string;
   symbol: string | null;
@@ -147,6 +149,7 @@ export function price(kind: Kind, row: BoardRow | null, amount: bigint | null, d
 export function open(s: PracticeState, kind: Kind, row: BoardRow, t: Ticket, days: number, at: number): PracticeState {
   const p: PracticePosition = {
     id: s.nextId,
+    ref: newRef(),
     kind,
     market: row.id,
     symbol: row.collateral.symbol,
@@ -228,3 +231,42 @@ export function end(s: PracticeState, id: number, v: Value, how: "closed" | "set
 
 /** What a position took from the balance when it opened. */
 export const paidIn = (p: PracticePosition): bigint => (p.kind === "lock" ? BigInt(p.margin) + BigInt(p.fee) : p.kind === "earn" ? BigInt(p.notional) + BigInt(p.fee) : BigInt(p.premium) + BigInt(p.fee));
+
+// ---------- the anonymous count ----------
+// When a practice position opens or ends, the site's stats page counts it. What is sent is only what is below: the
+// kind, the market, the term, a size range, how it ended, and the position's random ref. No wallet, no balance.
+
+export type Ending = "closed" | "settled" | "liquidated";
+
+function newRef(): string {
+  const b = new Uint8Array(8);
+  try {
+    crypto.getRandomValues(b);
+  } catch {
+    for (let i = 0; i < b.length; i++) b[i] = Math.floor(Math.random() * 256);
+  }
+  return [...b].map((x) => x.toString(16).padStart(2, "0")).join("");
+}
+
+/** The size range of a notional, by its lower end in whole USDG. */
+export function sizeRange(notional: bigint): string {
+  const whole = notional / 1_000_000n;
+  if (whole >= 1_000_000n) return "1m";
+  if (whole >= 100_000n) return "100k";
+  if (whole >= 10_000n) return "10k";
+  if (whole >= 1_000n) return "1k";
+  return "100";
+}
+
+/** Sends one position's opening or end to be counted. Never waits and never fails the page. */
+export function report(p: PracticePosition, action: "opened" | Ending): void {
+  if (!p.ref) return; // opened before positions were counted: its end has no opening to match
+  try {
+    void fetch("/api/engine/practice", {
+      method: "POST",
+      keepalive: true,
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ ref: p.ref, action, kind: p.kind, market: p.market, days: p.days, size: sizeRange(BigInt(p.notional)) }),
+    }).catch(() => {});
+  } catch {}
+}

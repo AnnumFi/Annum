@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useLive } from "@/components/Live";
 import { Empty, SecHead } from "@/components/PageHead";
 import { dateShort, dateTime, duration, marketName, parseAmount, parsePct, pct, rate, usdg } from "@/lib/format";
-import { end, fresh, open, paidIn, practiceStore, price, value, START_BALANCE, type Kind, type PracticePosition, type Value } from "@/lib/practice";
+import { end, fresh, open, paidIn, practiceStore, price, report, value, START_BALANCE, type Kind, type PracticePosition, type Value } from "@/lib/practice";
 import { Amount, MarketSelect, Row, Terms } from "./Fields";
 
 const HALF = 5n * 10n ** 15n;
@@ -45,19 +45,22 @@ export function Practice() {
   // a position past its last day settles, and a lock whose margin no longer covers it is closed, as a keeper would
   useEffect(() => {
     let s = state;
-    let changed = false;
+    const done: [PracticePosition, "settled" | "liquidated"][] = [];
     for (const p of openOnes) {
       const v = values.get(p.id);
       if (!v) continue;
       if (v.matured) {
         s = end(s, p.id, v, "settled", at);
-        changed = true;
+        done.push([p, "settled"]);
       } else if (v.under) {
         s = end(s, p.id, v, "liquidated", at);
-        changed = true;
+        done.push([p, "liquidated"]);
       }
     }
-    if (changed) practiceStore.set(s);
+    if (done.length) {
+      practiceStore.set(s);
+      for (const [p, how] of done) report(p, how);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [values]);
 
@@ -67,16 +70,21 @@ export function Practice() {
 
   const place = () => {
     if (!t.ok || !row || !at) return;
-    practiceStore.set(open(state, kind, row, t, days, at));
+    const next = open(state, kind, row, t, days, at);
+    practiceStore.set(next);
+    report(next.positions[0]!, "opened");
     setNote(`${NAME[kind]} opened on the ${row.collateral.symbol ?? "chosen"} market. It is in the list below.`);
   };
   const close = (p: PracticePosition) => {
     const v = values.get(p.id);
     if (!v) return;
     practiceStore.set(end(state, p.id, v, "closed", at));
+    report(p, "closed");
     setNote(`${NAME[p.kind]} closed. ${usdg(v.payout)} practice USDG went back to the balance.`);
   };
   const reset = () => {
+    // starting over takes the open positions off the book, so they are counted as closed
+    for (const p of openOnes) report(p, "closed");
     practiceStore.set(null);
     setNote("Started over with 25,000 practice USDG.");
   };

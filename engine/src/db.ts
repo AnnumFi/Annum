@@ -59,6 +59,20 @@ CREATE TABLE IF NOT EXISTS vault_points (vault TEXT NOT NULL, ts INTEGER NOT NUL
 -- one row a minute for the engine, each data source and each keeper that is on: did its status check pass
 CREATE TABLE IF NOT EXISTS checks (at INTEGER NOT NULL, kind TEXT NOT NULL, name TEXT NOT NULL, ok INTEGER NOT NULL, PRIMARY KEY (kind, name, at));
 CREATE INDEX IF NOT EXISTS checks_at ON checks (at);
+-- the last pool rate of each hour (unix hour start), one row per pool and hour: the history the stats page draws
+CREATE TABLE IF NOT EXISTS curve_hourly (pool TEXT NOT NULL, hour INTEGER NOT NULL, ts INTEGER NOT NULL, mid TEXT NOT NULL, ready INTEGER NOT NULL, PRIMARY KEY (pool, hour));
+-- each rate feed: its pool (market, side, term) and description, read once, and the last time it was read and answered
+CREATE TABLE IF NOT EXISTS feeds (
+  address TEXT PRIMARY KEY, pool TEXT NOT NULL, market TEXT NOT NULL, side INTEGER NOT NULL, term INTEGER NOT NULL, description TEXT NOT NULL,
+  read_at INTEGER, answer TEXT, answered_at INTEGER
+);
+-- practice mode, counted: one row per anonymous event. ref is a random number the browser gives one practice position,
+-- so its end can be matched to its opening. No wallet, no internet address, nothing about the visitor.
+CREATE TABLE IF NOT EXISTS practice_events (
+  ref TEXT NOT NULL, action TEXT NOT NULL, kind TEXT NOT NULL, market TEXT NOT NULL, days INTEGER NOT NULL, size TEXT NOT NULL, at INTEGER NOT NULL,
+  PRIMARY KEY (ref, action)
+);
+CREATE INDEX IF NOT EXISTS practice_events_at ON practice_events (action, at);
 CREATE TABLE IF NOT EXISTS keeper_runs (name TEXT NOT NULL, at INTEGER NOT NULL, ok INTEGER NOT NULL, detail TEXT, tx TEXT);
 CREATE INDEX IF NOT EXISTS keeper_runs_name ON keeper_runs (name, at);
 `;

@@ -5,7 +5,7 @@ import type { PublicClient } from "viem";
 import { makeClient, rawGetLogs, describeRpcError } from "./chain/client.js";
 import { loadConfig, type Config } from "./config.js";
 import { openDb, type DB } from "./db.js";
-import { startApi, Stream, type Handler } from "./api/server.js";
+import { startApi, Stream, type Handler, type PostHandler } from "./api/server.js";
 import { discoverMarkets, knownMarkets, marketById, readStates, type MarketSize } from "./morpho/discover.js";
 import { RateHistory, historyOf } from "./morpho/history.js";
 import { RateBoard } from "./board.js";
@@ -13,7 +13,10 @@ import { readLoans, type MarketParams } from "annum-sdk";
 import { AnnumReader } from "./annum/reader.js";
 import { lockQuote, capQuote, earnQuote } from "./annum/quotes.js";
 import { AnnumIndexer } from "./annum/indexer.js";
-import { recordCurve, curveOf, curveHistory, lookback, swapView, capView, walletPositions, poolsOf } from "./annum/views.js";
+import { recordCurve, curveOf, curveHistory, lookback, swapView, capView, walletPositions, poolsOf, backfillCurveHourly } from "./annum/views.js";
+import { parsePracticeEvent, PracticeLimiter, practiceStats, recordPracticeEvent } from "./stats/practice.js";
+import { downloadsView } from "./stats/downloads.js";
+import { readFeeds, ratesView } from "./stats/rates.js";
 import { RatePoolsAbi } from "annum-sdk";
 import { recordVaults, vaultView, vaultHistory } from "./annum/vaults.js";
 import { recordChecks, uptime, CHECK_EVERY_S } from "./uptime.js";
@@ -65,6 +68,7 @@ export class Engine {
     this.getLogs = getLogs;
     this.reader = new AnnumReader(this.client, this.cfg.contracts);
     this.annum = new AnnumIndexer({ db: this.db, client: this.client, getLogs, contracts: this.cfg.contracts, startBlock: this.cfg.startBlock });
+    backfillCurveHourly(this.db);
   }
 
   keeperStatus() {
@@ -288,7 +292,33 @@ export class Engine {
       [/^\/api\/contracts$/, () => ({ chainId: 4663, deployed: !!this.cfg.contracts.swaps, contracts: this.cfg.contracts, startBlock: this.cfg.startBlock.toString() })],
       [/^\/api\/burns$/, (_r, u) => this.burns(intParam(u, "limit", 100, 1, 500))],
       [/^\/api\/keepers$/, () => ({ keepers: this.keeperStatus(), wallets: this.walletStatus() })],
+      [/^\/api\/stats\/practice$/, () => this.swr("stats:practice", 20_000, async () => practiceStats(this.db))],
+      [/^\/api\/stats\/rates$/, () => this.swr("stats:rates", 30_000, async () => json(ratesView(this.db, this.board.board, Math.floor(Date.now() / 1000), this.cfg.contracts.feeds)))],
+      [/^\/api\/stats\/downloads$/, async () => {
+        try {
+          return await this.swr("stats:downloads", 60 * 60_000, () => downloadsView(this.fetchNpm));
+        } catch {
+          return { at: null, through: null, packages: [], error: "npm did not answer" };
+        }
+      }],
       ...this.extraRoutes,
+    ];
+  }
+
+  /** How npm is reached for the download counts (tests replace it). */
+  fetchNpm: typeof fetch = (...a) => fetch(...a);
+  practiceLimit = new PracticeLimiter();
+
+  /** The one POST: a practice event from the site's practice mode, checked, budgeted and counted. */
+  posts(): [RegExp, PostHandler][] {
+    return [
+      [/^\/api\/practice$/, (body, ip) => {
+        if (!this.practiceLimit.allow(ip)) throw new HttpError(429, "slow down");
+        const e = parsePracticeEvent(body);
+        if (typeof e === "string") throw new HttpError(400, e);
+        const r = recordPracticeEvent(this.db, e, (id) => !!this.board.row(id));
+        return { ok: true, counted: r.kept };
+      }],
     ];
   }
 
@@ -378,8 +408,9 @@ export class Engine {
     if (this.annum.on) this.loop("annum", this.cfg.pollMs, () => this.annum.step());
     if (this.cfg.contracts.burnPot) this.loop("burns", 15_000, () => this.burns(100));
     if (this.signers.length) this.loop("balances", 60_000, () => this.readBalances());
+    if (this.cfg.contracts.feeds.length && this.cfg.contracts.pools) this.loop("feeds", 60_000, () => readFeeds(this.db, this.client, this.cfg.contracts));
     for (const k of this.keepers.filter((x) => x.on)) this.loop(`keeper:${k.name}`, k.everyMs, () => this.runKeeper(k));
-    if (opts.api !== false) this.server = await startApi(this.cfg.port, this.cfg.host, { routes: this.routes() }, this.stream);
+    if (opts.api !== false) this.server = await startApi(this.cfg.port, this.cfg.host, { routes: this.routes(), posts: this.posts() }, this.stream);
   }
 
   async stop() {

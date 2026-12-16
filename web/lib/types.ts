@@ -338,3 +338,58 @@ export const EMPTY_CONTRACTS: ContractsView = {
   contracts: { timelock: null, rates: null, margin: null, pools: null, swaps: null, caps: null, orders: null, lens: null, splitter: null, burnPot: null, vaults: [], feeds: [] },
   startBlock: "0",
 };
+
+// ---------- the stats page (/api/stats/*) ----------
+
+export interface FeedSide {
+  feed: string;
+  pool: string;
+  description: string;
+  /** the pool's rate (its mid), WAD a year */
+  rate: string | null;
+  ready: boolean;
+  /** when the engine last read the pool's rate */
+  rateAt: number | null;
+  /** when the engine last read the feed, and when the feed last answered */
+  readAt: number | null;
+  answer: string | null;
+  answeredAt: number | null;
+}
+
+export interface StatsRates {
+  at: number;
+  feeds: number;
+  answering: number;
+  from: number;
+  markets: {
+    id: string;
+    symbol: string | null;
+    /** the name shown: the collateral, with "-2" on a second market on the same collateral */
+    label: string | null;
+    borrowApr: string | null;
+    supplyApr: string | null;
+    avgBorrowApr: string | null;
+    avgSupplyApr: string | null;
+    terms: { days: number; borrow: FeedSide | null; supply: FeedSide | null; history: { borrow: { ts: number; rate: string }[]; supply: { ts: number; rate: string }[] } }[];
+    floating: { ts: number; borrow: string; supply: string }[];
+  }[];
+}
+
+export interface StatsDownloads {
+  at: number | null;
+  through: string | null;
+  packages: { name: string; what: string; version: string | null; publishedAt: string | null; total: number; week: number; daily: { day: string; downloads: number }[] }[];
+}
+
+export interface StatsPractice {
+  at: number;
+  trades: { today: number; week: number; all: number };
+  open: number;
+  ended: { closed: number; settled: number; liquidated: number };
+  byKind: { lock: number; earn: number; cap: number };
+  byTerm: { days: number; trades: number }[];
+  bySize: Record<string, number>;
+  popular: { market: string; days: number; trades: number }[];
+  hourly: { ts: number; trades: number }[];
+  daily: { ts: number; trades: number }[];
+}

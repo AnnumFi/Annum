@@ -20,7 +20,7 @@ export default function PracticePage() {
             <div><h3>Real: the arithmetic.</h3><p>Margin, fees, the cap formula and settlement use the same integer arithmetic as the contracts, through the SDK.</p></div>
             <div><h3>Not real: the balance.</h3><p>Practice USDG is a number in this browser. It is worth nothing, cannot be moved, and disappears if you clear the site&apos;s data.</p></div>
           </div>
-          <p className="tbl-n">One difference from the live contracts: with no pool yet, practice fixes at Morpho&apos;s 6 hour average. A live pool&apos;s rate also moves with what other traders are doing. How liquidation, caps and the safety rules work is on the <Link className="lnk" href="/legal/risk">risk page</Link>.</p>
+          <p className="tbl-n">One difference from the live contracts: with no pool yet, practice fixes at Morpho&apos;s 6 hour average. A live pool&apos;s rate also moves with what other traders are doing. How liquidation, caps and the safety rules work is on the <Link className="lnk" href="/legal/risk">risk page</Link>. Each practice trade is counted on the <Link className="lnk" href="/stats">stats page</Link>, with nothing that says who opened it.</p>
         </section>
       </div>
     </main>

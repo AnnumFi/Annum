@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Prose, type Part } from "@/components/Prose";
 
 export const metadata = { title: "Privacy", description: "What Annum's site keeps and what it does not: no accounts, no tracking, a few settings in your own browser, and public chain data." };
@@ -9,7 +10,7 @@ const PARTS: Part[] = [
     body: (
       <>
         <p><b>The site has no accounts, no sign up, no advertising and no tracking.</b> It does not ask for your name or any contact detail, and it sets no tracking cookies.</p>
-        <p>What it works with is public chain data and a few settings that stay in your own browser.</p>
+        <p>What it works with is public chain data, a few settings that stay in your own browser, and an anonymous count of practice trades.</p>
       </>
     ),
   },
@@ -18,13 +19,23 @@ const PARTS: Part[] = [
     title: "What stays in your browser",
     body: (
       <>
-        <p>The site keeps three small things in your browser&apos;s local storage. None of them is sent anywhere.</p>
+        <p>The site keeps three small things in your browser&apos;s local storage. The first two are never sent anywhere.</p>
         <ul>
           <li><b>The edition you chose</b>, night or day.</li>
           <li><b>That you connected a wallet here before</b>, so a reload can reconnect quietly. Not the address, only a yes.</li>
           <li><b>Your practice balance and practice positions</b>, if you use practice mode.</li>
         </ul>
         <p>Clearing the site&apos;s data in your browser removes all three.</p>
+      </>
+    ),
+  },
+  {
+    id: "practice",
+    title: "Practice trades, counted",
+    body: (
+      <>
+        <p>When you open or end a practice position, the site tells Annum&apos;s engine, so that the <Link className="lnk" href="/stats">stats page</Link> can show how many practice trades are opened. Each practice trade is counted with these things only: whether it is a lock, a fixed deposit or a cap, its market, its term, a size range, how it ended, and a random number that belongs to that one position so its end can be matched to its opening.</p>
+        <p>No wallet address, no practice balance and nothing that says who you are is sent. The engine does not keep your internet address with the count. Your practice balance and positions stay in your browser.</p>
       </>
     ),
   },

@@ -1,7 +1,7 @@
 # Engine API
 
-The engine is a read-only JSON API over HTTP, plus one event stream. Every route is `GET`, open to any origin, and
-answers from memory or SQLite (nothing waits on the chain). Amounts are decimal strings of raw units: USDG has 6
+The engine is a read-only JSON API over HTTP, plus one event stream. Every route is `GET` (but one small `POST`, the
+practice counter), open to any origin, and answers from memory or SQLite (nothing waits on the chain). Amounts are decimal strings of raw units: USDG has 6
 decimals, rates and indices are WAD (1e18 = 100% a year, or an index of 1.0). Addresses and ids are lowercase.
 
 Rate limit: 600 requests a minute per visitor, by the first address in `x-forwarded-for`. A request without that header
@@ -26,6 +26,7 @@ The SDK wraps every route (see SDK.md); a site can call the SDK or the routes di
 | Token | `/api/burns` | `burns()` |
 | Status | `/api/health`, `/api/uptime`, `/api/keepers` | `health()`, `uptime()`, `keepers()` |
 | Contracts | `/api/contracts` | `contracts()` |
+| Stats | `/api/stats/rates`, `/api/stats/downloads`, `/api/stats/practice`, `POST /api/practice` | |
 
 Until Annum's contracts are deployed, every route still answers: the board, markets, history, loans and lookback are
 real Morpho data; quotes say `available: false` with a reason (and a clearly labelled `model` where one makes sense);
@@ -288,6 +289,50 @@ Every burn lowers `totalSupply` by exactly `tokensBurned` (the pot checks it).
 
 `{ chainId, deployed, contracts: { timelock, rates, margin, pools, swaps, caps, orders, lens, splitter, burnPot,
 vaults: [...], feeds: [...] }, startBlock }`: every Annum address the engine knows (null until deployed).
+
+## Stats
+
+### `GET /api/stats/rates`
+
+Every rate feed, by market and term, beside Morpho's rates now. Each side (`borrow`, `supply`) is the feed, its pool, the
+pool's rate (`rate`, its mid, WAD a year) with `ready` and `rateAt` (when the engine last read it), `readAt` (when the
+engine last read the feed, once a minute) and `answeredAt` (when the feed last answered; a feed reverts while its pool
+cannot quote). `history` is the pool's rate one point an hour, and `floating` what Morpho charged and paid over each 3
+hours (each accrual's own rate, averaged over the time it held), both for the last 7 days. `label` tells two markets on the same collateral apart (`mGLO`, `mGLO-2`).
+
+```json
+{ "at": 1797422065, "feeds": 40, "answering": 0, "from": 1796814000,
+  "markets": [{ "id": "0x...", "symbol": "USDe", "label": "USDe", "borrowApr": "39505532506848000", "supplyApr": "...",
+    "avgBorrowApr": "...", "avgSupplyApr": "...",
+    "terms": [{ "days": 7, "borrow": { "feed": "0x...", "pool": "0x...", "description": "...", "rate": "39530206818308518",
+      "ready": false, "rateAt": 1797422065, "readAt": 1797422050, "answer": null, "answeredAt": null }, "supply": { },
+      "history": { "borrow": [{ "ts": 1797418800, "rate": "..." }], "supply": [] } }],
+    "floating": [{ "ts": 1797418800, "borrow": "...", "supply": "..." }] }] }
+```
+
+### `GET /api/stats/downloads`
+
+`{ at, through, packages: [{ name, what, version, publishedAt, total, week, daily: [{ day, downloads }] }] }` for
+`annum-sdk` and `annum-mcp`, from npm's downloads API, read at most once an hour. npm publishes a day once it is over,
+so `through` is yesterday; `total` runs from the first publish, `week` is the last seven complete days and `daily` the
+last 30. When npm has not answered yet, `packages` is empty.
+
+### `GET /api/stats/practice`
+
+Counts of practice trades (positions opened in the site's practice mode, with practice USDG): `{ at, trades: { today,
+week, all }, open, ended: { closed, settled, liquidated }, byKind: { lock, earn, cap }, byTerm: [{ days, trades }],
+bySize, popular: [{ market, days, trades }], hourly: [24 × { ts, trades }], daily: [30 × { ts, trades }] }`. `today`
+starts at midnight UTC; `open` is opened, not ended, and still inside its term.
+
+### `POST /api/practice`
+
+The site's practice mode sends one event when a practice position opens or ends: `{ ref, action, kind, market, days,
+size }` as JSON (`content-type: application/json`, at most 1 KB). `ref` is 16 to 32 hex characters the browser picks for
+that one position; `action` is `opened`, `closed`, `settled` or `liquidated`; `kind` is `lock`, `earn` or `cap`;
+`market` a market on the board; `days` 7, 30, 90 or 180; `size` the notional's range: `100`, `1k`, `10k`, `100k` or
+`1m` USDG. An opening counts once per ref; an end only after its opening, once, and a settlement only after the term.
+Answers `{ ok: true, counted }`, or 400 for a bad field. Nothing about the sender is stored; each address may send 20
+events a minute and everyone together 300 (`429` past that), counted in memory only.
 
 ## Engine
 

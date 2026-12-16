@@ -2,7 +2,7 @@
 // figures of an open position (equity, maintenance, what closing now pays) are read from the contracts at request time.
 import type { PublicClient } from "viem";
 import { AnnumSwapsAbi, AnnumCapsAbi, AnnumLensAbi, RatePoolsAbi, realizedRate, timeAveragedRate, interestFor, DEFAULT_WINDOW } from "annum-sdk";
-import type { DB } from "../db.js";
+import { getMeta, setMeta, type DB } from "../db.js";
 import { TERM_DAYS } from "../api/params.js";
 import type { Contracts } from "../config.js";
 import { indexAt } from "../morpho/history.js";
@@ -32,11 +32,27 @@ export async function recordCurve(db: DB, pub: Pub, c: Contracts, ts: number) {
   if (!ps.length || !c.pools) return [];
   const r = (await pub.multicall({ contracts: ps.map((p) => ({ address: c.pools!, abi: RatePoolsAbi, functionName: "mid", args: [p.id] })) as never, allowFailure: true })) as { status: string; result?: readonly [bigint, boolean] }[];
   const ins = db.prepare("INSERT OR REPLACE INTO curve_points (pool, ts, mid, ready) VALUES (?,?,?,?)");
+  const hour = db.prepare("INSERT INTO curve_hourly (pool, hour, ts, mid, ready) VALUES (?,?,?,?,?) ON CONFLICT(pool, hour) DO UPDATE SET ts = excluded.ts, mid = excluded.mid, ready = excluded.ready WHERE excluded.ts >= curve_hourly.ts");
   const out = ps.map((p, i) => ({ ...p, mid: r[i]?.result?.[0] ?? null, ready: r[i]?.result?.[1] ?? false }));
   db.transaction(() => {
-    for (const p of out) if (p.mid !== null) ins.run(p.id, ts, p.mid.toString(), p.ready ? 1 : 0);
+    for (const p of out) {
+      if (p.mid === null) continue;
+      ins.run(p.id, ts, p.mid.toString(), p.ready ? 1 : 0);
+      hour.run(p.id, Math.floor(ts / 3600) * 3600, ts, p.mid.toString(), p.ready ? 1 : 0);
+    }
   })();
   return out;
+}
+
+/** The hourly pool rates, filled once from every reading kept before the hourly table existed. */
+export function backfillCurveHourly(db: DB) {
+  if (getMeta(db, "curve_hourly:filled")) return;
+  db.transaction(() => {
+    db.prepare(
+      "INSERT OR IGNORE INTO curve_hourly (pool, hour, ts, mid, ready) SELECT c.pool, (c.ts / 3600) * 3600, c.ts, c.mid, c.ready FROM curve_points c JOIN (SELECT pool, MAX(ts) AS ts FROM curve_points GROUP BY pool, ts / 3600) l ON l.pool = c.pool AND l.ts = c.ts",
+    ).run();
+    setMeta(db, "curve_hourly:filled", "1");
+  })();
 }
 
 /** The rate curve of a market now: each term's expected rate on both sides, from the latest reading. */

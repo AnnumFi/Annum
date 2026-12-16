@@ -81,6 +81,55 @@ const POOLS = [7, 30, 90, 180].flatMap((d) => [0, 1].map((side) => ({ id: "0x" +
  *  the second market's pool has no liquidity. Off, nothing is deployed, as before a launch. */
 export const live = { on: false };
 
+/** The stats page's three reads. `practice.on` gives the practice counter some trades; off, it is a fresh counter at
+ *  zero. Every practice event the site posts lands in `practice.events`, as the engine would receive it. */
+export const practice = { on: false, events: [] };
+const STATS_RATES = {
+  at: NOW,
+  feeds: 16,
+  answering: 0,
+  from: NOW - 7 * DAY,
+  markets: [[MARKET, "TESTA", 4.25], [MARKET_2, "TESTB", 6.5]].map(([id, sym, b], k) => ({
+    id,
+    symbol: sym,
+    label: sym,
+    borrowApr: pct(b),
+    supplyApr: pct(b * 0.9),
+    avgBorrowApr: pct(b + 0.02),
+    avgSupplyApr: pct(b * 0.9 + 0.02),
+    terms: [7, 30, 90, 180].map((days) => {
+      const at = (side) => ({ feed: "0x" + String(k + 1) + String(days).padStart(3, "0") + String(side).repeat(36), pool: "0x" + String(days).padStart(62, "0") + String(k) + side, description: "Annum expected rate", rate: pct(side ? b * 0.9 + 0.02 : b + 0.02), ready: false, rateAt: NOW - 12, readAt: NOW - 30, answer: null, answeredAt: null });
+      return { days, borrow: at(0), supply: at(1), history: { borrow: Array.from({ length: 48 }, (_, i) => ({ ts: NOW - (47 - i) * 3600, rate: pct(b + 0.02 + Math.sin(i / 5) * 0.03) })), supply: [] } };
+    }),
+    floating: Array.from({ length: 56 }, (_, i) => ({ ts: NOW - (55 - i) * 10_800, borrow: pct(b + Math.sin(i / 3) * 0.4), supply: pct(b * 0.9 + Math.sin(i / 3) * 0.3) })),
+  })),
+};
+const STATS_DOWNLOADS = {
+  at: NOW,
+  through: new Date((NOW - DAY) * 1000).toISOString().slice(0, 10),
+  packages: [["annum-sdk", "sdk", 318], ["annum-mcp", "mcp", 317]].map(([name, what, n]) => ({
+    name, what, version: "0.2.0", publishedAt: new Date((NOW - 2 * DAY) * 1000).toISOString(), total: n, week: n,
+    daily: Array.from({ length: 30 }, (_, i) => ({ day: new Date((NOW - (30 - i) * DAY) * 1000).toISOString().slice(0, 10), downloads: i === 29 ? n : 0 })),
+  })),
+};
+function statsPractice() {
+  const on = practice.on;
+  const hourStart = Math.floor(NOW / 3600) * 3600 - 23 * 3600;
+  const dayStart = Math.floor(NOW / DAY) * DAY - 29 * DAY;
+  return {
+    at: NOW,
+    trades: on ? { today: 4, week: 11, all: 27 } : { today: 0, week: 0, all: 0 },
+    open: on ? 9 : 0,
+    ended: on ? { closed: 12, settled: 5, liquidated: 1 } : { closed: 0, settled: 0, liquidated: 0 },
+    byKind: on ? { lock: 15, earn: 8, cap: 4 } : { lock: 0, earn: 0, cap: 0 },
+    byTerm: [7, 30, 90, 180].map((days, i) => ({ days, trades: on ? [5, 13, 6, 3][i] : 0 })),
+    bySize: { 100: 0, "1k": on ? 10 : 0, "10k": on ? 17 : 0, "100k": 0, "1m": 0 },
+    popular: on ? [{ market: MARKET, days: 30, trades: 9 }, { market: MARKET_2, days: 90, trades: 4 }] : [],
+    hourly: Array.from({ length: 24 }, (_, i) => ({ ts: hourStart + i * 3600, trades: on && i > 19 ? 1 : 0 })),
+    daily: Array.from({ length: 30 }, (_, i) => ({ ts: dayStart + i * DAY, trades: on && i > 20 ? 3 : 0 })),
+  };
+}
+
 export function startStub(port = 0) {
   const server = createServer((req, res) => {
     const url = new URL(req.url, "http://stub");
@@ -97,6 +146,20 @@ export function startStub(port = 0) {
       res.write(": open\n\n");
       return;
     }
+    if (p === "/api/practice" && req.method === "POST") {
+      let body = "";
+      req.on("data", (c) => (body += c));
+      req.on("end", () => {
+        try {
+          practice.events.push({ body: JSON.parse(body), headers: { ...req.headers } });
+        } catch {}
+        send(200, { ok: true, counted: true });
+      });
+      return;
+    }
+    if (p === "/api/stats/rates") return send(200, STATS_RATES);
+    if (p === "/api/stats/downloads") return send(200, STATS_DOWNLOADS);
+    if (p === "/api/stats/practice") return send(200, statsPractice());
     if (p === "/api/board") return send(200, pooled.on ? { ...BOARD, rows: [POOLED_ROW, ...BOARD.rows] } : BOARD);
     if (p === "/api/markets") return send(200, { count: 518, live: 73, markets: BOARD.rows.map(market) });
     if ((m = p.match(/^\/api\/markets\/(0x[0-9a-f]{64})$/))) return known(m[1]) ? send(200, { market: market(known(m[1])), rate: known(m[1]), history: { from: NOW - 190 * DAY, accruals: 554_000 } }) : send(404, { error: "not found" });

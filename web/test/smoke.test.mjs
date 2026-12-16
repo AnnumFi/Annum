@@ -7,7 +7,7 @@ import { spawn, execFileSync } from "node:child_process";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { toFunctionSelector } from "viem";
-import { startStub, live, pooled, MARKET, MARKET_2, UNKNOWN_MARKET, NVDA, SPY, SWAPS } from "./stub-engine.mjs";
+import { startStub, live, pooled, practice, MARKET, MARKET_2, UNKNOWN_MARKET, NVDA, SPY, SWAPS } from "./stub-engine.mjs";
 import { launch, open, evaluate, hasChrome } from "./cdp.mjs";
 
 const WEB = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -62,7 +62,7 @@ const seen = (html) => html.replace(/<!-- -->/g, "").replace(/<script[\s\S]*?<\/
 // the long dash and the en dash, by their code points
 const LONG_DASH = new RegExp("[" + String.fromCharCode(0x2014, 0x2013) + "]");
 
-const PAGES = ["/", "/markets", `/markets/${MARKET}`, "/loan", "/lock", "/earn", "/caps", "/curve", "/orders", "/portfolio", "/liquidity", "/token", "/status", "/contracts", "/roadmap", "/practice", "/legal/terms", "/legal/privacy", "/legal/risk", "/docs/sdk", "/docs/mcp", "/docs/api"];
+const PAGES = ["/", "/markets", `/markets/${MARKET}`, "/loan", "/lock", "/earn", "/caps", "/curve", "/orders", "/portfolio", "/liquidity", "/token", "/status", "/stats", "/contracts", "/roadmap", "/practice", "/legal/terms", "/legal/privacy", "/legal/risk", "/docs/sdk", "/docs/mcp", "/docs/api"];
 const HOSTILE = ["/nope", "/markets/0x123", "/markets/" + "zz".repeat(33), `/markets/${UNKNOWN_MARKET}`, `/markets/${MARKET.toUpperCase()}`, `/markets/${MARKET}/extra`, "/legal/nope", "/.env", "/markets/%00", "/lock/..%2f..%2fetc%2fpasswd", "/api/engine/state", "/api/engine/wallet/0x123/loans", "/api/engine/markets/0x123", "/api/engine/..%2f..%2fetc%2fpasswd", "/api/engine/board/extra", "/wp-admin", "/admin"];
 
 test("every page answers 200 with its own title", async () => {
@@ -150,7 +150,7 @@ test("the chrome is the same on every page: wordmark, section nav, GitHub and X,
     const header = html.slice(html.indexOf("<header"), html.indexOf("</header>"));
     assert.match(header, /class="brand"[^>]*href="\/"/, `${p}: the wordmark links home`);
     assert.ok(header.indexOf('class="brand"') < header.indexOf('class="nav"'), `${p}: the wordmark comes first`);
-    for (const href of ["/markets", "/loan", "/lock", "/earn", "/caps", "/liquidity", "/practice", "/roadmap"]) assert.ok(header.includes(`href="${href}"`), `${p}: the nav lacks ${href}`);
+    for (const href of ["/markets", "/loan", "/lock", "/earn", "/caps", "/liquidity", "/practice", "/roadmap", "/stats"]) assert.ok(header.includes(`href="${href}"`), `${p}: the nav lacks ${href}`);
     assert.match(header, /<a class="ic" href="https:\/\/github\.com\/AnnumFi\/Annum"[^>]*aria-label="GitHub"/, `${p}: GitHub icon`);
     assert.match(header, /<a class="ic" href="https:\/\/x\.com\/AnnumFi"[^>]*aria-label="X"/, `${p}: X icon`);
     assert.match(header, /class="buy" href="\/lock"[^>]*>Launch app</, `${p}: Launch app`);
@@ -162,7 +162,7 @@ test("the chrome is the same on every page: wordmark, section nav, GitHub and X,
     assert.ok(on.length <= 1, `${p}: more than one page is marked`);
   }
   const menu = (await get("/")).html;
-  for (const href of ["/orders", "/portfolio", "/token", "/status", "/contracts", "/roadmap", "/legal/risk", "/legal/terms", "/legal/privacy"]) assert.ok(menu.includes(`href="${href}"`), `the menu and footer lack ${href}`);
+  for (const href of ["/orders", "/portfolio", "/token", "/status", "/stats", "/contracts", "/roadmap", "/legal/risk", "/legal/terms", "/legal/privacy"]) assert.ok(menu.includes(`href="${href}"`), `the menu and footer lack ${href}`);
 });
 
 test("the roadmap answers 200 and lists ten phases of four parts, none of them marked live", async () => {
@@ -186,6 +186,60 @@ test("the roadmap answers 200 and lists ten phases of four parts, none of them m
   // in the menu on every page (its wide and its full list) and in the footer
   const home = (await get("/")).html;
   assert.equal((home.match(/href="\/roadmap"/g) || []).length, 4, "the roadmap is in the header, both menus and the footer");
+});
+
+test("the stats page leads with the rate feeds and downloads, counts practice trades honestly, and never shows an empty pool", async () => {
+  const fresh = async (p) => (await fetch(SITE + p)).text();
+  const html = await fresh("/stats");
+  const main = html.slice(html.indexOf("<main"), html.indexOf("</main>"));
+  const t = seen(main);
+  // rates first, then downloads, then practice
+  const at = (w) => main.indexOf(`<h3>${w}</h3>`);
+  assert.ok(at("Fixed against floating") > 0 && at("Fixed against floating") < at("The SDK and the MCP server") && at("The SDK and the MCP server") < at("Practice trades"), "the order of the sections");
+  // one compact table: a row per market with its four terms, Morpho's rates now and one chart, and one time it was read
+  const table = main.slice(main.indexOf('<table class="tbl st-rt"'), main.indexOf("</table>", main.indexOf('<table class="tbl st-rt"')));
+  assert.equal((table.match(/<tr>/g) || []).length, 3, "a header row and one row per market");
+  assert.equal((table.match(/class="big st-t"/g) || []).length, 8, "four terms for each market");
+  assert.equal((main.match(/<svg class="st-spark"/g) || []).length, 2, "one chart per market");
+  assert.equal((main.match(/Updated \d/g) || []).length, 1, "one updated time for the whole table");
+  for (const w of ["TESTA / USDG", "TESTB / USDG", "4.27%", "4.25%", "3.83% to lend", "2 markets · 4 terms", "annum-sdk", "annum-mcp", "635"]) assert.ok(t.includes(w), `the stats page lacks "${w}"`);
+  // the feeds revert while their pools are empty: nothing says they are live or readable now
+  assert.ok(!/rate feeds? · live|already read|each of annum's rate feeds/i.test(t), "the page claims the feeds are live");
+  // the downloads are a running total from the first publish, not a month of empty days
+  assert.ok(main.includes('class="st-ch st-total"'), "the downloads running total");
+  // nothing that reads as an empty pool, no burns, and practice is never called anything but practice
+  assert.ok(!/\b(TVL|total value locked|locked value|liquidity of|\$0\b|0 USDG|burn|buyback|bought back|volume|real trades?|demo|sample|fake|test)\b/i.test(t), `the stats page says "${t.match(/\b(TVL|total value locked|locked value|liquidity of|\$0\b|0 USDG|burn|buyback|bought back|volume|real trades?|demo|sample|fake|test)\b/i)?.[0]}"`);
+  assert.ok(!/[^\s]:\s/.test(t.replace(/https?:\/\//g, "")), `a colon in the copy: ${t.match(/.{30}[^\s]:\s.{30}/)?.[0]}`);
+  // a fresh counter: the charts at zero and no count in big numbers
+  assert.ok(!main.includes('id="practice-counts"'), "no practice counts before there are any");
+  assert.ok(!/class="v">0</.test(main), "no zero in big numbers");
+  assert.equal((main.match(/class="st-bars"/g) || []).length, 2, "both practice charts are drawn");
+  // every footnote is at most two sentences
+  for (const [, n] of main.matchAll(/<p class="tbl-n">([\s\S]*?)<\/p>/g)) assert.ok((seen(n).match(/[.!?](\s|$)/g) || []).length <= 2, `a footnote of more than two sentences: ${seen(n)}`);
+  assert.ok(main.includes('href="/practice"'), "it leads to practice mode");
+  // with trades counted, the figures appear
+  practice.on = true;
+  try {
+    const now = seen(await fresh("/stats"));
+    for (const w of ["Today 4", "Last 7 days 11", "All time 27", "Open now 9", "Lock a rate 15", "Earn a fixed rate 8", "Rate cap 4", "30 days 13", "TESTA / USDG, 30 days 9"]) assert.ok(now.includes(w), `with trades the stats page lacks "${w}"`);
+    assert.ok(/practice trades?/i.test(now));
+  } finally {
+    practice.on = false;
+  }
+  // in the header, both menus and the footer
+  const home = (await get("/")).html;
+  assert.equal((home.match(/href="\/stats"/g) || []).length, 4, "stats is in the header, both menus and the footer");
+});
+
+test("the engine proxy takes practice events by POST and nothing else", async () => {
+  const post = (path, body, type = "application/json") => fetch(SITE + path, { method: "POST", headers: { "content-type": type }, body });
+  const n = practice.events.length;
+  const ok = await post("/api/engine/practice", JSON.stringify({ ref: "0123456789abcdef", action: "opened", kind: "lock", market: MARKET, days: 30, size: "10k" }));
+  assert.equal(ok.status, 200);
+  assert.equal(practice.events.length, n + 1);
+  assert.equal((await post("/api/engine/board", "{}")).status, 405, "no other POST passes");
+  assert.equal((await post("/api/engine/practice", "x".repeat(2000))).status, 413, "a large body is refused");
+  for (const p of ["/api/engine/stats/practice", "/api/engine/stats/rates", "/api/engine/stats/downloads"]) assert.equal((await fetch(SITE + p)).status, 200, p);
 });
 
 test("the share card is 1200 x 630 and every page points at it", async () => {
@@ -275,7 +329,7 @@ test("the legal pages say what they must", async () => {
   const risk = seen((await get("/legal/risk")).html);
   for (const w of ["Margin and liquidation", "one hour auction", "What a cap covers", "25 points", "The timelock", "48 hours", "The circuit breaker", "15 points", "never locks you in"]) assert.ok(risk.includes(w), `the risk page lacks "${w}"`);
   const privacy = seen((await get("/legal/privacy")).html);
-  for (const w of ["no accounts", "no tracking", "local storage"]) assert.ok(privacy.includes(w), `the privacy page lacks "${w}"`);
+  for (const w of ["no accounts", "no tracking", "local storage", "practice trade is counted"]) assert.ok(privacy.includes(w), `the privacy page lacks "${w}"`);
   const home = seen((await get("/")).html);
   assert.ok(home.includes("at your own risk"), "the footer carries the own-risk line");
 });
@@ -310,7 +364,7 @@ test("on a phone no page is wider than the screen, nothing logs an error, and th
       const m = JSON.parse(await evaluate(page, `(() => { const m = document.getElementById('menu'); const r = m.getBoundingClientRect(); return JSON.stringify({ hidden: m.hidden, links: [...m.querySelectorAll('a')].filter((a) => a.offsetParent).length, w: r.width, top: r.top, expanded: document.querySelector('.menu-b').getAttribute('aria-expanded') }); })()`));
       assert.equal(m.hidden, false, `${p}: the menu opens`);
       assert.equal(m.expanded, "true");
-      assert.equal(m.links, 20, `${p}: the menu lists every page`);
+      assert.equal(m.links, 21, `${p}: the menu lists every page`);
       assert.equal(m.w, 390, `${p}: the menu spans the screen`);
     }
     await page.done();
@@ -341,6 +395,14 @@ test("practice mode starts with 25,000, opens a position against the live rate a
   assert.equal(await evaluate(page, `document.querySelectorAll('#practice-open-list tbody tr').length`), 1);
   const stored = JSON.parse(await evaluate(page, `localStorage.getItem('annum-practice-v1')`));
   assert.equal(stored.positions.length, 1);
+  // the opening is counted for the stats page: the six fields and nothing about the visitor
+  const sent = practice.events.at(-1)?.body;
+  assert.deepEqual(Object.keys(sent ?? {}).sort(), ["action", "days", "kind", "market", "ref", "size"], `the practice event: ${JSON.stringify(sent)}`);
+  assert.deepEqual({ ...sent, ref: undefined }, { ref: undefined, action: "opened", kind: "lock", market: MARKET, days: 30, size: "10k" });
+  assert.equal(sent.ref, stored.positions[0].ref, "the event carries the position's own random ref");
+  assert.match(sent.ref, /^[0-9a-f]{16}$/);
+  const sentText = JSON.stringify(practice.events.at(-1));
+  assert.ok(!/0x[0-9a-f]{40}(?![0-9a-f])|balance|wallet/i.test(JSON.stringify(sent)), `the event says more than it should: ${sentText}`);
   assert.equal(stored.positions[0].kind, "lock");
   assert.equal(stored.positions[0].index0, "1019954625694649679", "opened at Morpho's live borrow index");
   await evaluate(page, `location.reload()`);
@@ -351,6 +413,7 @@ test("practice mode starts with 25,000, opens a position against the live rate a
   await evaluate(page, `[...document.querySelectorAll('#practice-open-list button')].find((b) => b.textContent === 'Close').click()`);
   await wait(500);
   assert.equal(await evaluate(page, `document.querySelectorAll('#practice-open-list tbody tr').length`), 0);
+  assert.deepEqual(practice.events.at(-1)?.body, { ...sent, action: "closed" }, "closing is counted against the same ref");
   const end = Number((await balance()).replace(/,/g, ""));
   assert.ok(end > 24_990 && end < 25_000, `closing returned the balance to ${end}`);
   // a 180 day lock on 10,000: the margin (10% a year over 180 days plus 0.2%: 513.150685) and the fee (9.863014)
@@ -626,8 +689,8 @@ test("liquidity is an action in the menu, beside Lock, Earn and Caps, and the ho
   const fresh = async (p) => (await fetch(SITE + p)).text();
   const html = await fresh("/");
   const header = html.slice(html.indexOf("<header"), html.indexOf("</header>"));
-  const nav = [...header.slice(header.indexOf('class="nav"')).matchAll(/<a [^>]*href="(\/[a-z]*)"/g)].map((m) => m[1]).slice(0, 9);
-  assert.deepEqual(nav, ["/token", "/markets", "/loan", "/lock", "/earn", "/caps", "/liquidity", "/practice", "/roadmap"]);
+  const nav = [...header.slice(header.indexOf('class="nav"')).matchAll(/<a [^>]*href="(\/[a-z]*)"/g)].map((m) => m[1]).slice(0, 10);
+  assert.deepEqual(nav, ["/token", "/markets", "/loan", "/lock", "/earn", "/caps", "/liquidity", "/practice", "/roadmap", "/stats"]);
   const group = (title) => { const at = html.indexOf(`>${title}</span>`); return html.slice(at, html.indexOf("</ul>", at)); };
   assert.ok(group("Fix a rate").includes('href="/liquidity"'), "liquidity sits with the actions");
   assert.ok(!group("Read the market").includes('href="/liquidity"'), "liquidity is not under Read the market");
@@ -686,13 +749,13 @@ test("a desk whose market has no liquidity says rates open with liquidity and le
   }
 });
 
-test("the header fits with its nine links on a wide screen", { skip: !hasChrome() && "Chrome is not installed" }, async () => {
+test("the header fits with its ten links on a wide screen", { skip: !hasChrome() && "Chrome is not installed" }, async () => {
   for (const width of [1181, 1280, 1440]) {
     const page = await open(chrome, SITE + "/loan", { scale: 1, before: FAKE_CHAIN });
     await page.send("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: false });
     await wait(400);
     const m = JSON.parse(await evaluate(page, `(() => { const hd = document.getElementById('hd'); const nav = hd.querySelector('.nav'); const tops = [...nav.querySelectorAll('a')].map((a) => Math.round(a.getBoundingClientRect().top)); const brand = hd.querySelector('.brand').getBoundingClientRect(); return JSON.stringify({ page: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth, links: tops.length, rows: new Set(tops).size, gap: Math.round(nav.getBoundingClientRect().left - brand.right), right: Math.round(hd.querySelector('.buy').getBoundingClientRect().right) }); })()`));
-    assert.equal(m.links, 9);
+    assert.equal(m.links, 10);
     assert.equal(m.rows, 1, `${width}: the nav wraps`);
     assert.ok(m.page <= m.cw, `${width}: the page is wider than the screen`);
     assert.ok(m.gap >= 24, `${width}: the nav runs into the wordmark (${m.gap}px)`);
