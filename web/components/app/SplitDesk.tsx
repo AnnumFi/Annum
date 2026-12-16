@@ -20,6 +20,12 @@ export function SplitDesk({ initial, initialSeries, now }: { initial: SeriesList
   const order = useMemo(() => new Map(board.rows.map((r, i) => [r.id, i])), [board]);
   const sorted = useMemo(() => [...open].sort((a, b) => (order.get(a.market) ?? 99) - (order.get(b.market) ?? 99) || a.maturity - b.maturity), [open, order]);
   const [picked, setPicked] = useState(initialSeries);
+  // a "Split" link in the series list names another series while this desk stays on screen: follow it
+  const [named, setNamed] = useState(initialSeries);
+  if (named !== initialSeries) {
+    setNamed(initialSeries);
+    if (initialSeries) setPicked(initialSeries);
+  }
   const [text, setText] = useState("10,000");
 
   const s = sorted.find((x) => x.address === picked) ?? sorted[0] ?? null;
@@ -53,6 +59,7 @@ export function SplitDesk({ initial, initialSeries, now }: { initial: SeriesList
         </Field>
         <Amount label="Deposit" value={text} onChange={setText} help="Goes into the series' Morpho market as one deposit. You get the same amount of Principal and of Yield." />
         <Action
+          key={s?.address ?? "none"}
           step="Split it"
           label="Split into Principal and Yield"
           needsDeploy={false}
