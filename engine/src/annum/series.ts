@@ -142,17 +142,17 @@ export async function splitQuote(db: DB, pub: Pub, c: Contracts, series: `0x${st
   if (!row) return undefined;
   const now = await chainNow(pub);
   const left = Math.max(0, row.maturity - now);
-  const base: SplitQuote = { available: false, series, amount: amount.toString(), maturity: row.maturity, secondsLeft: left };
-  if (left === 0) return { ...base, reason: "This series has matured: Principal now redeems, and nothing new can be split" };
+  const quote0: SplitQuote = { available: false, series, amount: amount.toString(), maturity: row.maturity, secondsLeft: left };
+  if (left === 0) return { ...quote0, reason: "This series has matured: Principal now redeems, and nothing new can be split" };
   let minted: bigint;
   try {
     minted = (await pub.readContract({ address: series, abi: AnnumSeriesAbi, functionName: "previewSplit", args: [amount] })) as bigint;
   } catch (e) {
-    return { ...base, reason: revertReason(e) };
+    return { ...quote0, reason: revertReason(e) };
   }
   if (minted === 0n) {
     const paused = (await pub.readContract({ address: c.seriesFactory, abi: AnnumSeriesFactoryAbi, functionName: "isPaused", args: [row.market] })) as boolean;
-    return { ...base, reason: paused ? "New splits are paused on this market" : "The amount is too small, or Morpho's index is below its high-water mark after a loss" };
+    return { ...quote0, reason: paused ? "New splits are paused on this market" : "The amount is too small, or Morpho's index is below its high-water mark after a loss" };
   }
   let rate: bigint | null = null;
   let source: number = 0;
@@ -162,7 +162,7 @@ export async function splitQuote(db: DB, pub: Pub, c: Contracts, series: `0x${st
   }
   const pv = rate === null ? null : principalValue(minted, rate, BigInt(left));
   return json({
-    ...base,
+    ...quote0,
     available: true,
     minted: minted.toString(),
     impliedRate: rate === null ? null : rate.toString(),

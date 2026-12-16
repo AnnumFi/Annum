@@ -165,7 +165,7 @@ test("the chrome is the same on every page: wordmark, section nav, GitHub and X,
   for (const href of ["/orders", "/portfolio", "/token", "/status", "/stats", "/contracts", "/roadmap", "/legal/risk", "/legal/terms", "/legal/privacy"]) assert.ok(menu.includes(`href="${href}"`), `the menu and footer lack ${href}`);
 });
 
-test("the roadmap answers 200 and lists ten phases of four parts, the first marked built, none live, and no dates", async () => {
+test("the roadmap answers 200 and lists ten phases of four parts, the first marked live, the rest planned, and no dates", async () => {
   const { status, html } = await get("/roadmap");
   assert.equal(status, 200);
   const phases = html.split('<section class="rm-ph"').slice(1);
@@ -178,15 +178,15 @@ test("the roadmap answers 200 and lists ten phases of four parts, the first mark
     assert.equal((p.split("</section>")[0].match(/<li[\s>]/g) || []).length, 4, `phase ${n} has four parts`);
     assert.ok(html.includes(`href="#phase-${n}"`), `the index lists phase ${n}`);
     const state = p.match(/data-state="([a-z]+)"/)?.[1];
-    assert.equal(state, i === 0 ? "built" : "planned", `phase ${n} is ${i === 0 ? "built" : "planned"}`);
+    assert.equal(state, i === 0 ? "live" : "planned", `phase ${n} is ${i === 0 ? "live" : "planned"}`);
   });
   // phase one: its marker in the index and on its chapter, and a way to see it
-  assert.equal((html.match(/class="rm-st" data-state="built"/g) || []).length, 2, "phase one is marked built in the index and on its chapter");
-  assert.ok(!html.includes('data-state="live"'), "no phase is marked live");
+  assert.equal((html.match(/class="rm-st" data-state="live"/g) || []).length, 2, "phase one is marked live in the index and on its chapter");
+  assert.ok(!html.includes('data-state="built"'), "no phase is only built");
   assert.ok(phases[0].includes('href="/split"'), "phase one links what was built");
   const t = seen(html.slice(html.indexOf("<main"), html.indexOf("</main>")));
-  assert.ok(t.includes("Ten phases · One built"), "the page says one phase is built");
-  assert.ok(!/\b(live now|is live|now live|shipped|launched)\b/i.test(t), "no phase is marked live");
+  assert.ok(t.includes("Ten phases · One live"), "the page says one phase is live");
+  assert.ok(!/\b(live now|is live|now live|shipped|launched)\b/i.test(t), "no launch wording");
   assert.ok(!/\b(20\d\d|Q[1-4]|january|february|march|april|june|july|august|september|october|november|december|weeks?|months? from)\b/i.test(t), "no dates and no timelines");
   assert.ok(!/\d\s?%|real money/i.test(t), "no percentage");
   // in the menu on every page (its wide and its full list) and in the footer

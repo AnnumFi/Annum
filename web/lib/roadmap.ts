@@ -10,7 +10,7 @@ export const PHASES: readonly Phase[] = [
   {
     name: "Principal and Yield",
     about: "Tokens",
-    state: "built",
+    state: "live",
     href: "/split",
     parts: [
       "Split any Morpho USDG deposit into a Principal token, fixed and redeemed in full at maturity, and a Yield token that collects all the floating interest",

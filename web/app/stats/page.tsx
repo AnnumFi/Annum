@@ -144,7 +144,7 @@ export default async function Stats() {
   // the running total starts on the day the first package was published (or 30 days back, from what came before)
   const first = Math.min(...pkgs.map((p) => (p.publishedAt ? Date.parse(p.publishedAt.slice(0, 10)) / 1000 : 0)));
   const days = (pkgs[0]?.daily ?? []).map((d, i) => ({ day: Date.parse(d.day) / 1000, n: pkgs.reduce((s, p) => s + (p.daily[i]?.downloads ?? 0), 0) })).filter((d) => d.day >= first);
-  const base = total - days.reduce((s, d) => s + d.n, 0);
+  const opening = total - days.reduce((s, d) => s + d.n, 0);
   const updated = rates ? Math.max(0, ...rates.markets.flatMap((m) => m.terms.flatMap((t) => [t.borrow?.rateAt ?? 0, t.supply?.rateAt ?? 0]))) : 0;
   const symbol = (id: string) => rates?.markets.find((m) => m.id === id)?.label ?? null;
   const markets = rates?.markets.length ?? 0;
@@ -206,7 +206,7 @@ export default async function Stats() {
                 {days.length ? (
                   <div className="st-one">
                     <span className="mono mute">Downloads so far, both packages together</span>
-                    <Total start={days[0]!.day} base={base} days={days} label="Running total of downloads of annum-sdk and annum-mcp since the first publish" from={dateShort(days[0]!.day)} to="Yesterday" />
+                    <Total start={days[0]!.day} opening={opening} days={days} label="Running total of downloads of annum-sdk and annum-mcp since the first publish" from={dateShort(days[0]!.day)} to="Yesterday" />
                   </div>
                 ) : null}
                 <p className="tbl-n">npm counts downloads by UTC day and publishes each day once it is over, so these run to yesterday. A download is any install, by a person, a build server or a mirror.</p>

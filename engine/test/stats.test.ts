@@ -174,9 +174,9 @@ describe("engine API: the practice counter", () => {
     engine.board.board = { at: NOW, block: "1", window: 21_600, rows: [{ id: M } as never] };
     engine.practiceLimit = new PracticeLimiter(3, 100);
     server = await startApi(0, "127.0.0.1", { routes: engine.routes(), posts: engine.posts() }, engine.stream);
-    const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
     const post = async (body: string, type = "application/json", ip = "9.9.9.9") => {
-      const r = await fetch(base + "/api/practice", { method: "POST", headers: { "content-type": type, "x-forwarded-for": ip }, body });
+      const r = await fetch(origin + "/api/practice", { method: "POST", headers: { "content-type": type, "x-forwarded-for": ip }, body });
       return { status: r.status, body: (await r.json()) as any };
     };
     expect(await post(JSON.stringify(ev()))).toEqual({ status: 200, body: { ok: true, counted: true } });
@@ -186,8 +186,8 @@ describe("engine API: the practice counter", () => {
     expect((await post(JSON.stringify(ev()), "text/plain", "8.8.8.8")).status).toBe(415);
     expect((await post(JSON.stringify({ ...ev(), pad: "x".repeat(2000) }), "application/json", "7.7.7.7")).status).toBe(413);
     expect((await post(JSON.stringify(ev()))).status).toBe(429); // the fourth event this address sent this minute (a body that is not JSON never reaches the counter)
-    expect((await fetch(base + "/api/board", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" })).status).toBe(405);
-    const stats = (await (await fetch(base + "/api/stats/practice")).json()) as { trades: { all: number } };
+    expect((await fetch(origin + "/api/board", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" })).status).toBe(405);
+    const stats = (await (await fetch(origin + "/api/stats/practice")).json()) as { trades: { all: number } };
     expect(stats.trades.all).toBe(1);
   });
 });

@@ -52,10 +52,10 @@ export function Spark({ fixed, floating, from, to, label }: { fixed: Pt[]; float
 
 /** A running total over days: the line climbs by each day's count, from where the first day starts to where the last
  *  one ends, with the area under it lightly filled. */
-export function Total({ start, base, days, label, from, to }: { start: number; base: number; days: { day: number; n: number }[]; label: string; from: string; to: string }) {
+export function Total({ start, opening, days, label, from, to }: { start: number; opening: number; days: { day: number; n: number }[]; label: string; from: string; to: string }) {
   const end = (days.at(-1)?.day ?? start) + 86_400;
-  const pts: [number, number][] = [[start, base]];
-  let sum = base;
+  const pts: [number, number][] = [[start, opening]];
+  let sum = opening;
   for (const d of days) pts.push([d.day + 86_400, (sum += d.n)]);
   const top = Math.max(1, sum);
   const x = (t: number) => (((t - start) / (end - start || 1)) * 1000).toFixed(1);
